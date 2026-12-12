@@ -481,6 +481,7 @@
     { base: '', kind: 'local' },
     /* Kamuya açık yedekler: çoğu CORS/403 veriyor ya da kapanmış.
        Yalnızca yerel köprü yokken denenir; gecikmeyi artırmasın diye 4 sn sınırlı. */
+    { base: 'https://yt.chocolatemoo53.com', kind: 'invidious', backup: true },
     { base: 'https://inv.nadeko.net', kind: 'invidious', backup: true },
     { base: 'https://invidious.nerdvpn.de', kind: 'invidious', backup: true },
     { base: 'https://pipedapi.adminforge.de', kind: 'piped', backup: true },
@@ -529,13 +530,15 @@
   }
 
   const normInv = j =>
-    (j.items || [])
+    /* Invidious aramada ya `{items:[…]}` ya da doğrudan dizi döner;
+       lengthSeconds bazen yok, `lengthText` ("4:20") olur. */
+    (Array.isArray(j) ? j : j.items || [])
       .filter(v => v.videoId)
       .map(v => ({
         id: v.videoId,
         title: v.title || 'Bilinmeyen',
         author: v.author || 'YouTube',
-        dur: v.lengthSeconds ? fmtTime(v.lengthSeconds) : '',
+        dur: v.lengthSeconds ? fmtTime(v.lengthSeconds) : (v.lengthText || ''),
         thumb: 'https://i.ytimg.com/vi/' + v.videoId + '/mqdefault.jpg',
       }));
 
