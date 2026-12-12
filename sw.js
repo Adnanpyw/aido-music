@@ -1,5 +1,5 @@
 /* AİDO service worker — çevrimdışı çalar */
-const CACHE = 'aido-v3';
+const CACHE = 'aido-v4';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', e => {
