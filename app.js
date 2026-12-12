@@ -142,6 +142,7 @@ $('btnInstall').style.display='none';
 
 /* ---------------- YouTube (Invidious/Piped coklu yedek) ---------------- */
 const YT_INSTANCES = [
+  { base: 'http://127.0.0.1:8787', kind: 'local' },
   { base: 'https://yt.chocolatemoo53.com', kind: 'invidious' },
   { base: 'https://api.piped.private.coffee', kind: 'piped' },
   { base: 'https://inv.nadeko.net', kind: 'invidious' },
@@ -151,7 +152,7 @@ const YT_INSTANCES = [
 
 function ytFetch(url, ms){
   const ctrl = new AbortController();
-  const t = setTimeout(()=>ctrl.abort(), ms || 12000);
+  const t = setTimeout(()=>ctrl.abort(), ms || 8000);
   return fetch(url, { signal: ctrl.signal }).then(r => { clearTimeout(t); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(e => { clearTimeout(t); throw e; });
 }
 const ytWait = ms => new Promise(r => setTimeout(r, ms));
@@ -171,52 +172,62 @@ function ytNormPiped(j){
   }));
 }
 
+const ytCache = {};
 async function ytSearch(q){
-  for (const inst of YT_INSTANCES){
-    for (let attempt = 0; attempt < 2; attempt++){
-      try {
-        if (inst.kind === 'invidious'){
-          const j = await ytFetch(inst.base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&fields=title,videoId,author,lengthSeconds');
-          if (j && !j.error){ const r = ytNormInv(j); if (r.length) return r; }
-        } else {
-          const j = await ytFetch(inst.base + '/search?q=' + encodeURIComponent(q) + '&filter=videos&region=TR');
-          if (j && !j.error){ const r = ytNormPiped(j); if (r.length) return r; }
-        }
-      } catch (e) { /* sıradaki sunucu */ }
-      await ytWait(500);
+  const jobs = YT_INSTANCES.map(inst => (async () => {
+    if (inst.kind === 'local'){
+      const lj = await ytFetch(inst.base + '/search?q=' + encodeURIComponent(q), 20000);
+      const lr = (lj && lj.items) || [];
+      if (!lr.length) throw new Error('bos');
+      return lr;
     }
+    const j = inst.kind === 'invidious'
+      ? await ytFetch(inst.base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&fields=title,videoId,author,lengthSeconds')
+      : await ytFetch(inst.base + '/search?q=' + encodeURIComponent(q) + '&filter=videos&region=TR');
+    if (!j || j.error) throw new Error('bos');
+    const r = inst.kind === 'invidious' ? ytNormInv(j) : ytNormPiped(j);
+    if (!r.length) throw new Error('bos');
+    return r;
+  })());
+  try { return await Promise.any(jobs); } catch (e) { return null; }
+}
+
+async function ytResolveOne(inst, id){
+  if (inst.kind === 'local'){
+    const j = await ytFetch(inst.base + '/stream?id=' + encodeURIComponent(id), 25000);
+    if (!j || j.error || !j.audio) throw new Error('hata');
+    return { audio: j.audio, mp4: j.mp4 || null, videoOnly: j.videoOnly || null };
   }
-  return null;
+  if (inst.kind === 'invidious'){
+    const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams,title', 8000);
+    if (!j || j.error) throw new Error('hata');
+    const af = j.adaptiveFormats || [];
+    const audios = af.filter(x => x.type && x.type.indexOf('audio') === 0 && x.url);
+    const bestAudio = af.find(x => x.itag === 251 && x.url) || af.find(x => x.itag === 140 && x.url) || af.find(x => x.itag === 139 && x.url) || audios[0];
+    const prog = (j.formatStreams || []).filter(x => x.mimeType && x.mimeType.indexOf('video/mp4') === 0 && x.url);
+    const mp4 = prog.find(x => x.itag === 22) || prog.find(x => x.itag === 18) || prog[0] || null;
+    const vidOnly = af.filter(x => x.type && x.type.indexOf('video/mp4') === 0 && x.url);
+    if (!bestAudio) throw new Error('ses yok');
+    return { audio: bestAudio, mp4: mp4, videoOnly: vidOnly[0] || null };
+  }
+  const j = await ytFetch(inst.base + '/streams/' + id, 8000);
+  if (!j || j.error) throw new Error('hata');
+  const audios = (j.audioStreams || []).filter(x => x.url);
+  audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  const vids = (j.videoStreams || []).filter(x => x.url && x.mimeType && x.mimeType.indexOf('video/mp4') === 0);
+  vids.sort((a, b) => (parseInt(a.quality) || 0) - (parseInt(b.quality) || 0));
+  if (!audios[0]) throw new Error('ses yok');
+  return { audio: audios[0], mp4: vids[0] || null, videoOnly: vids[0] || null };
 }
 
 async function ytResolve(id){
-  for (const inst of YT_INSTANCES){
-    for (let attempt = 0; attempt < 2; attempt++){
-      try {
-        if (inst.kind === 'invidious'){
-          const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams,title');
-          if (j && !j.error){
-            const af = j.adaptiveFormats || [];
-            const pick = itag => af.find(f => f.itag === itag && f.url);
-            const audios = af.filter(f => f.type && f.type.indexOf('audio') === 0 && f.url);
-            const bestAudio = pick(251) || pick(140) || pick(139) || audios[0];
-            const prog = (j.formatStreams || []).filter(f => f.mimeType && f.mimeType.indexOf('video/mp4') === 0 && f.url);
-            const mp4 = prog.find(f => f.itag === 22) || prog.find(f => f.itag === 18) || prog[0];
-            if (bestAudio) return { audio: bestAudio, mp4: mp4 || null };
-          }
-        } else {
-          const j = await ytFetch(inst.base + '/streams/' + id);
-          if (j && !j.error){
-            const audios = (j.audioStreams || []).filter(s => s.url);
-            audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-            const vids = (j.videoStreams || []).filter(s => s.url && s.mimeType && s.mimeType.indexOf('video/mp4') === 0);
-            vids.sort((a, b) => (parseInt(a.quality) || 0) - (parseInt(b.quality) || 0));
-            if (audios[0]) return { audio: audios[0], mp4: vids[0] || null };
-          }
-        }
-      } catch (e) { /* sıradaki */ }
-      await ytWait(500);
-    }
+  if (ytCache[id]) return ytCache[id];
+  for (let round = 0; round < 2; round++){
+    try {
+      const r = await Promise.any(YT_INSTANCES.map(inst => ytResolveOne(inst, id)));
+      ytCache[id] = r;
+      return r;
+    } catch (e) { await ytWait(700); }
   }
   return null;
 }
@@ -251,19 +262,28 @@ function ytRender(results){
       '<button class="yt-btn b-add" type="button" title="Kitaplığa ekle">+</button></div>';
     const btns = div.querySelectorAll('button');
     btns[0].addEventListener('click', async () => {
+      const old = btns[0].textContent; btns[0].textContent = '…'; btns[0].disabled = true;
+      toast('Ses hazırlanıyor…');
       const s = await ytResolve(r.id);
+      btns[0].textContent = old; btns[0].disabled = false;
       if (!s){ toast('Akış alınamadı, sunucular yoğun — tekrar dene'); return; }
       ytDownload(s.audio.url, r.title, ytExt(s.audio));
     });
     btns[1].addEventListener('click', async () => {
+      const old = btns[1].textContent; btns[1].textContent = '…'; btns[1].disabled = true;
+      toast('MP4 hazırlanıyor…');
       const s = await ytResolve(r.id);
-      if (!s || !s.mp4){ toast('MP4 bulunamadı (bazı videolar yalnızca sesli)'); return; }
-      ytDownload(s.mp4.url, r.title, 'mp4');
+      btns[1].textContent = old; btns[1].disabled = false;
+      const target = s && (s.mp4 || s.videoOnly);
+      if (!target){ toast('MP4 bulunamadı (bazı videolar yalnızca sesli)'); return; }
+      ytDownload(target.url, r.title, 'mp4');
+      if (!s.mp4) toast('Not: Bu video yalnızca görüntülü indi, sesi seste ayrılabilir');
     });
     btns[2].addEventListener('click', () => {
       let idx = songs.findIndex(x => x.ytId === r.id);
       if (idx < 0){ songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: '', ytId: r.id, emoji: '🎵' }); idx = songs.length - 1; }
       load(idx); play();
+      toast('Çalınıyor: ' + r.title);
     });
     btns[3].addEventListener('click', () => {
       if (songs.some(x => x.ytId === r.id)){ toast('Zaten kitaplığında ✓'); return; }
