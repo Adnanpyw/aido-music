@@ -33,7 +33,6 @@ const hex = h => {
   return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
 };
 
-/* 4x4 alt örneklemeli kapsama (kenar yumuşatma) */
 function inside(x, y, fn) {
   let hit = 0;
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (fn(x + (i + 0.5) / 4, y + (j + 0.5) / 4)) hit++;
@@ -46,20 +45,19 @@ function roundedCard(x, y, size, r) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 
-/* Nota: 512 tabanlı koordinat sistemi, ölçeklenir */
 function noteAt(x, y, size) {
   const u = v => v * size;
   const ell = (cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-  if (ell(u(0.415), u(0.665), u(0.082), u(0.070))) return true; // sol nota başı (hafif eğik)
-  if (ell(u(0.635), u(0.585), u(0.068), u(0.058))) return true; // sağ nota başı
-  if (x >= u(0.565) && x <= u(0.625) && y >= u(0.30) && y <= u(0.63)) return true; // gövde
-  const fx = (x - u(0.565)) / (u(0.75) - u(0.565)); // bayrak
+  if (ell(u(0.415), u(0.665), u(0.082), u(0.07))) return true;
+  if (ell(u(0.635), u(0.585), u(0.068), u(0.058))) return true;
+  if (x >= u(0.565) && x <= u(0.625) && y >= u(0.3) && y <= u(0.63)) return true;
+  const fx = (x - u(0.565)) / (u(0.75) - u(0.565));
   if (fx >= 0 && fx <= 1) {
-    const top = u(0.30) + fx * (u(0.35) - u(0.30));
+    const top = u(0.3) + fx * (u(0.35) - u(0.3));
     const bot = u(0.41) + fx * (u(0.46) - u(0.41));
     if (y >= top && y <= bot) return true;
   }
-  if (x >= u(0.415) && x <= u(0.625) && y >= u(0.30) && y <= u(0.40)) return true; // iki notayı bağlayan çizgi
+  if (x >= u(0.415) && x <= u(0.625) && y >= u(0.3) && y <= u(0.4)) return true;
   return false;
 }
 
@@ -108,18 +106,20 @@ function makePng(size, primary, deep, maskable) {
   ]);
 }
 
-const RED = ['#e11d2e', '#a10f1e'];
-const ORANGE = ['#f97316', '#c2410c'];
+/* Tema başına gradyan (style.css'teki --accent / --accent-deep ile aynı).
+   red    ─ kırmızı-beyaz (açık)  ── aynı kırmızı, koyu arka planlı varyantı da üretilir
+   orange ─ turuncu-beyaz (açık)  ── aynı turuncu, koyu arka planlı varyantı da üretilir */
+const GRADS = {
+  red: ['#e11d2e', '#a10f1e'],
+  orange: ['#f97316', '#c2410c'],
+};
+const SUFFIX = { red: '', orange: '-orange' };
 
-for (const [theme, [p, d]] of [['red', RED], ['orange', ORANGE]]) {
+for (const theme of Object.keys(GRADS)) {
+  const [p, d] = GRADS[theme];
   for (const size of [192, 512]) {
-    const plain = makePng(size, p, d, false);
-    const mask = makePng(size, p, d, true);
-    const safe = size * 0.8; // maskable güvenli alan: notayı biraz daha küçült
-    void safe;
-    const suffix = theme === 'red' ? '' : '-' + theme;
-    fs.writeFileSync(path.join(OUT, `icon-${size}${suffix}.png`), plain);
-    fs.writeFileSync(path.join(OUT, `icon-${size}${suffix}-maskable.png`), mask);
+    fs.writeFileSync(path.join(OUT, `icon-${size}${SUFFIX[theme]}.png`), makePng(size, p, d, false));
+    fs.writeFileSync(path.join(OUT, `icon-${size}${SUFFIX[theme]}-maskable.png`), makePng(size, p, d, true));
   }
   console.log(theme, 'ikonları yazıldı');
 }

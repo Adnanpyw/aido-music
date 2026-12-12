@@ -107,7 +107,15 @@
 
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.mp4,.m4a,.webm,.ogg" multiple hidden />
-<audio id="audio" preload="metadata"></audio>
+    <!-- video oynatma katmanı (MP4'ler burada açılır) -->
+    <div class="video-layer" id="videoLayer" hidden>
+      <div class="video-box">
+        <video id="video" playsinline controls preload="metadata"></video>
+        <button class="video-close" id="videoClose" type="button" aria-label="Kapat">✕</button>
+      </div>
+    </div>
+
+    <audio id="audio" preload="metadata"></audio>
 
 <script src="icon.js"></script>
 <script src="auth.js"></script>

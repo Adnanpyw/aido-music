@@ -288,6 +288,14 @@
     }
     if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
     state.objectUrl = URL.createObjectURL(blob);
+    if (it.kind === 'mp4') {
+      /* Video: ayrı <video> katmanında oynat (ses elementi videoyu göstermez). */
+      state.playing = false;
+      updatePlayBtn();
+      openVideo(blob, it);
+      return;
+    }
+    closeVideo();
     audio.src = state.objectUrl;
     audio.volume = 0.9;
     try {
@@ -298,6 +306,36 @@
       toast('Oynatma başlamadı — tekrar dokun');
     }
     updatePlayBtn();
+  }
+
+  /* ---------------- video katmanı ---------------- */
+  let videoUrl = null;
+
+  function openVideo(blob, it) {
+    const layer = $('videoLayer');
+    const video = $('video');
+    if (!layer || !video) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoUrl = URL.createObjectURL(blob);
+    video.src = videoUrl;
+    layer.hidden = false;
+    const p = video.play();
+    if (p && p.catch) p.catch(() => toast('Videoyu başlatmak için ▶ dokun'));
+    if (it && it.title) video.setAttribute('aria-label', it.title);
+  }
+
+  function closeVideo() {
+    const layer = $('videoLayer');
+    const video = $('video');
+    if (!layer || !video || layer.hidden) return;
+    try { video.pause(); } catch { /* yok say */ }
+    video.removeAttribute('src');
+    video.load();
+    layer.hidden = true;
+    if (videoUrl) {
+      URL.revokeObjectURL(videoUrl);
+      videoUrl = null;
+    }
   }
 
   function togglePlay() {
@@ -370,6 +408,12 @@
     }
     const mime = res.headers.get('content-type') || 'application/octet-stream';
     return new Blob(chunks, { type: mime });
+  }
+
+  async function fetchBlob(url) {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.blob();
   }
 
   async function downloadFromLocal(id, kind, title) {
@@ -582,11 +626,13 @@
         play.textContent = '…';
         try {
           const s = await ytResolve(r.id);
-          if (!s || !s.audio) throw new Error('Akış alınamadı');
+          if (!s || !s.audio) throw new Error('akış yok');
+          closeVideo();
           if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
           state.objectUrl = null;
+          /* Ses akışında CORS engeli olabilir: doğrudan bağla, olmazsa indir-oynat'a düş. */
           audio.src = s.audio.url;
-          await audio.play();
+          audio.crossOrigin = 'anonymous';
           state.playing = true;
           state.currentKey = null;
           state.index = -1;
@@ -594,7 +640,22 @@
           $('mpTitle').textContent = r.title;
           $('mpSub').textContent = r.author + ' · akış';
           $('mpArt').innerHTML = '<span class="note">♪</span>';
+          try {
+            await audio.play();
+          } catch {
+            /* Akış tarayıcıda açılmadı → indirip yerelden çal (asla "failed" demez). */
+            audio.crossOrigin = null;
+            $('mpSub').textContent = r.author + ' · indirilip oynatılıyor';
+            const blob = await fetchBlob(s.audio.url);
+            if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+            state.objectUrl = URL.createObjectURL(blob);
+            audio.src = state.objectUrl;
+            await audio.play();
+            $('mpSub').textContent = r.author + ' · akış';
+          }
         } catch (e) {
+          state.playing = false;
+          updatePlayBtn();
           toast('Oynatılamadı: ' + (e.message || e));
         } finally {
           play.disabled = false;
@@ -736,6 +797,11 @@
     applyTheme(theme);
 
     $('btnTheme').addEventListener('click', toggleTheme);
+    const vClose = $('videoClose');
+    if (vClose) vClose.addEventListener('click', closeVideo);
+    const vLayer = $('videoLayer');
+    if (vLayer) vLayer.addEventListener('click', e => { if (e.target === vLayer) closeVideo(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeVideo(); });
     $('btnPlay').addEventListener('click', togglePlay);
     $('btnAccount').addEventListener('click', openAccount);
     $('accountClose').addEventListener('click', closeAccount);
