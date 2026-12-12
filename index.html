@@ -28,13 +28,13 @@
 
 <main class="shell">
   <aside class="sidebar">
-    <div class="nav-item active" data-view="player"><span>🎵</span> Oynatıcı</div>
+    <div class="nav-item active" data-view="youtube"><span>🔍</span> Keşfet</div>
+    <div class="nav-item" data-view="player"><span>🎵</span> Oynatıcı</div>
     <div class="nav-item" data-view="library"><span>📚</span> Kitaplık</div>
     <div class="nav-item" data-view="offline"><span>📥</span> Çevrimdışı</div>
-    <div class="nav-item" data-view="youtube"><span>🔍</span> Keşfet</div>
   </aside>
 
-  <section class="view active" id="view-player">
+  <section class="view" id="view-player">
     <div class="nowplaying">
       <div class="np-art" id="npArt">
         <svg viewBox="0 0 96 96" fill="none"><circle cx="48" cy="48" r="44" stroke="#333" stroke-width="3"/><path d="M42 34c0-5 4-9 9-9s9 4 9 9-4 9-9 9-9-4-9-9Z" fill="#888"/><circle cx="48" cy="48" r="8" fill="#888"/></svg>
@@ -83,12 +83,19 @@
     </div>
   </section>
 
-  <section class="view" id="view-youtube">
+  <section class="view active" id="view-youtube">
     <h2>YouTube'da Ara</h2>
     <form id="ytForm" class="yt-search">
       <input id="ytInput" type="search" placeholder="Şarkı veya sanatçı yaz... (ör. Tarkan Dudu)" autocomplete="off" />
       <button class="btn play-pause" id="ytBtn" type="submit">Ara</button>
     </form>
+    <div class="yt-chips">
+      <button class="yt-chip" type="button">Era7</button>
+      <button class="yt-chip" type="button">Tarkan</button>
+      <button class="yt-chip" type="button">Sezen Aksu</button>
+      <button class="yt-chip" type="button">Sagopa Kajmer</button>
+      <button class="yt-chip" type="button">Mustafa Ceceli</button>
+    </div>
     <div id="ytStatus" class="yt-status"></div>
     <div id="ytResults" class="song-list"></div>
   </section>
