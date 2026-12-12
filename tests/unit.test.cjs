@@ -43,7 +43,8 @@ function grabConst(src, name) {
 const fmtTimeSrc = grabFn(appSrc, 'fmtTime');
 const escapeHtmlSrc = grabFn(appSrc, 'escapeHtml');
 const fmtSizeSrc = grabFn(appSrc, 'fmtSize');
-const fmtDurSrc = srvSrc.slice(srvSrc.indexOf('const fmtDur ='), srvSrc.indexOf('};', srvSrc.indexOf('const fmtDur =')) + 2);
+/* Satır sonları CRLF olabilir: bloğu '\n}' yerine kapatan '}' ile bul, sonuna ; ekle. */
+const fmtDurSrc = srvSrc.slice(srvSrc.indexOf('const fmtDur ='), srvSrc.indexOf('}', srvSrc.indexOf('const fmtDur =')) + 1) + ';';
 
 const lib = new Function(`
   ${fmtTimeSrc}
@@ -109,14 +110,15 @@ describe('server.js — fmtDur', () => {
 });
 
 describe('app.js — arama normalizasyonu', () => {
-  const grabArrow = name => {
-    const i = appSrc.indexOf('const ' + name + ' =');
-    assert.ok(i >= 0, name + ' bulunamadı');
-    const end = appSrc.indexOf('\n\n', i);
-    return appSrc.slice(i, end).replace(/;\s*$/, '');
+  const srcOf = name => {
+    const app = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const i = app.indexOf("const " + name + " =");
+    assert.ok(i >= 0, name + " bulunamadı");
+    const j = app.indexOf("async function searchOne", i);
+    return app.slice(i, j === -1 ? app.length : j).trim().replace(/;$/, "");
   };
-  const normInvSrc = grabArrow('normInv');
-  const normPipedSrc = grabArrow('normPiped');
+  const normInvSrc = srcOf("normInv");
+  const normPipedSrc = srcOf("normPiped");
   const { normInv, normPiped } = new Function(`
     ${fmtTimeSrc}
     ${normInvSrc}
