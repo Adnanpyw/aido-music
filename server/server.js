@@ -3,7 +3,16 @@
              node server.js        (bu klasörde)
    Sonra aido sitesini aç: arama/oynatma/indirme bu sunucuyu kullanır. */
 const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { execFile } = require('child_process');
+
+// Siteyi de bu sunucudan servis et: sayfa http://127.0.0.1:8787'den açılırsa
+// Chrome'un loopback engeli olmaz (aynı köken). GitHub Pages (https) sayfası
+// loopback'e erişemez, o yüzden PC'de kullanım adresi bu sunucudur.
+const SITE_DIR = path.join(__dirname, '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const PORT = process.env.AIDO_PORT || 8787;
 
@@ -96,21 +105,38 @@ const server = http.createServer(async (req, res) => {
       const id = u.searchParams.get('id') || '';
       const kind = u.searchParams.get('kind') === 'mp4' ? 'mp4' : 'audio';
       if (!/^[A-Za-z0-9_-]{6,20}$/.test(id)) return json(400, { error: 'geçersiz id' });
-      const r = await resolveStream(id);
-      const target = kind === 'mp4' ? (r.mp4 || r.videoOnly) : r.audio;
-      if (!target) return json(404, { error: 'dosya yok' });
-      const up = await fetch(target.url, { redirect: 'follow' });
-      if (!up.ok || !up.body) return json(502, { error: 'akış alınamadı' });
-      const title = (u.searchParams.get('title') || r.title || 'sarki').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) || 'sarki';
-      const ext = kind === 'mp4' ? 'mp4' : (target.ext === 'webm' ? 'opus' : (target.ext || 'm4a'));
+      // Google düz proxy indirmesini kısıyor (60sn+); yt-dlp aynı dosyayı ~3sn'de indiriyor.
+      const sel = kind === 'mp4' ? '18/best[ext=mp4][height<=720]/bestvideo[ext=mp4][height<=720]' : '140/bestaudio/best';
+      const base = path.join(os.tmpdir(), 'aido-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));
+      const [cmd, ...pre] = YTDLP;
+      const stdout = await new Promise((resolve, reject) => {
+        execFile(cmd, pre.concat(['-q', '--no-warnings', '-f', sel, '-o', base + '.%(ext)s', '--print', 'after_move:filepath', 'https://www.youtube.com/watch?v=' + id]), { timeout: 180000, maxBuffer: 8 * 1024 * 1024 }, (err, out, stderr) => {
+          if (err) return reject(new Error(((stderr || '') + err.message).slice(-300)));
+          resolve(out);
+        });
+      });
+      const fp = String(stdout).trim().split(/\r?\n/).filter(Boolean).pop();
+      if (!fp || !fs.existsSync(fp)) return json(502, { error: 'dosya oluşmadı' });
+      const ext = path.extname(fp).slice(1) || (kind === 'mp4' ? 'mp4' : 'm4a');
+      const title = (u.searchParams.get('title') || id).replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) || 'sarki';
+      const ctype = kind === 'mp4' ? 'video/mp4' : (ext === 'm4a' ? 'audio/mp4' : ext === 'opus' || ext === 'webm' ? 'audio/webm' : 'application/octet-stream');
       res.writeHead(200, {
-        'Content-Type': target.mimeType || 'application/octet-stream',
+        'Content-Type': ctype,
         'Content-Disposition': 'attachment; filename*=UTF-8\'\'' + encodeURIComponent(title + '.' + ext)
       });
-      const { Readable } = require('stream');
-      return Readable.fromWeb(up.body).pipe(res);
+      const stream = fs.createReadStream(fp);
+      stream.on('close', () => fs.unlink(fp, () => {}));
+      return stream.pipe(res);
     }
 
+    // Statik site dosyaları (bir üst klasör)
+    let fp = decodeURIComponent(u.pathname);
+    if (fp === '/') fp = '/index.html';
+    const filePath = path.join(SITE_DIR, fp);
+    if (filePath.startsWith(SITE_DIR) && !fp.startsWith('/server/') && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
+      return fs.createReadStream(filePath).pipe(res);
+    }
     return json(404, { error: 'bulunamadı' });
   } catch (e) {
     return json(502, { error: String(e.message || e).slice(0, 300) });
