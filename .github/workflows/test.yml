@@ -34,7 +34,7 @@ jobs:
 
       - name: Testler (sahte yt-dlp ile)
         shell: bash
-        run: node --test "tests/**/*.test.cjs"
+        run: node --test tests/*.test.cjs
 
       - name: Gerçek yt-dlp ile /health duman testi
         shell: bash
