@@ -67,11 +67,17 @@ function load(i){
   npTitle.textContent = s.name||'Bilinmeyen';
   npArtist.textContent = s.type||'AİDO';
   setArt(s.emoji||'🎵');
-  const url = s.url; // blob veya indirme url'i
-  audio.src = url;
   audio.volume = parseFloat(volume.value||0.8);
   renderLibrary();
-  if(isPlaying) audio.play().catch(()=>{});
+  if(s.ytId){
+    ytResolve(s.ytId).then(r=>{
+      if(r && currentIndex===i){ s.url = r.audio.url; audio.src = r.audio.url; if(isPlaying) audio.play().catch(()=>{}); }
+      else if(!r){ toast('Akış alınamadı — tekrar dene'); }
+    });
+  } else {
+    audio.src = s.url;
+    if(isPlaying) audio.play().catch(()=>{});
+  }
 }
 function play(){ if(currentIndex<0) return; isPlaying=true; btnPlay.textContent='⏸'; audio.play().catch(()=>{}); }
 function pause(){ isPlaying=false; btnPlay.textContent='▶'; audio.pause(); }
@@ -79,8 +85,10 @@ function next(){ currentIndex = (currentIndex+1)%songs.length; load(currentIndex
 function prev(){ currentIndex = (currentIndex-1+songs.length)%songs.length; load(currentIndex); play(); }
 function toggleRepeat(){ repeat=!repeat; btnRepeat.style.color = repeat ? 'var(--accent)' : ''; toast(repeat?'Tekrar açık':'Tekrar kapalı'); }
 function toggleShuffle(){ shuffle=!shuffle; btnShuffle.style.color = shuffle ? 'var(--accent)' : ''; toast(shuffle?'Karışık açık':'Karışık kapalı'); }
-function downloadSong(s){
-  const a = document.createElement('a'); a.href = s.url; a.download = s.name||'indirme'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+async function downloadSong(s){
+  let url = s.url;
+  if(s.ytId){ const r = await ytResolve(s.ytId); if(!r){ toast('Akış alınamadı — tekrar dene'); return; } url = r.audio.url; s.url = url; }
+  const a = document.createElement('a'); a.href = url; a.download = s.name||'indirme'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
   toast('İndiriliyor: '+s.name);
 }
 
@@ -231,37 +239,46 @@ function ytRender(results){
   const box = $('ytResults'); box.innerHTML = '';
   results.forEach(r => {
     const div = document.createElement('div');
-    div.className = 'song-item';
+    div.className = 'yt-row';
     div.innerHTML =
-      '<img class="yt-thumb" src="' + r.thumb + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
-      '<div class="song-meta"><div class="song-title">' + escapeHtml(r.title) + '</div><div class="song-sub">' + escapeHtml(r.author) + (r.dur ? ' · ' + r.dur : '') + '</div></div>' +
-      '<div class="song-actions" style="opacity:1">' +
-      '<button class="btn icon-btn" type="button" title="Çal">▶</button>' +
-      '<button class="btn yt-dl" type="button" title="Ses indir">⬇ Ses</button>' +
-      '<button class="btn yt-dl" type="button" title="MP4 indir">⬇ MP4</button></div>';
+      '<div class="yt-thumbwrap"><img class="yt-thumb" src="' + r.thumb + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
+      (r.dur ? '<span class="yt-dur">' + r.dur + '</span>' : '') + '</div>' +
+      '<div class="song-meta"><div class="song-title">' + escapeHtml(r.title) + '</div><div class="song-sub">' + escapeHtml(r.author) + '</div></div>' +
+      '<div class="yt-actions">' +
+      '<button class="yt-btn b-mp3" type="button" title="MP3 (ses) indir">🎵</button>' +
+      '<button class="yt-btn b-mp4" type="button" title="MP4 indir">🎥</button>' +
+      '<button class="yt-btn b-play" type="button" title="Çal">▶</button>' +
+      '<button class="yt-btn b-add" type="button" title="Kitaplığa ekle">+</button></div>';
     const btns = div.querySelectorAll('button');
     btns[0].addEventListener('click', async () => {
-      btns[0].textContent = '…';
       const s = await ytResolve(r.id);
-      btns[0].textContent = '▶';
       if (!s){ toast('Akış alınamadı, sunucular yoğun — tekrar dene'); return; }
-      songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: s.audio.url, emoji: '🎵' });
-      load(songs.length - 1); play();
-      toast('Çalınıyor: ' + r.title);
-    });
-    btns[1].addEventListener('click', async () => {
-      const s = await ytResolve(r.id);
-      if (!s){ toast('Ses bulunamadı — tekrar dene'); return; }
       ytDownload(s.audio.url, r.title, ytExt(s.audio));
     });
-    btns[2].addEventListener('click', async () => {
+    btns[1].addEventListener('click', async () => {
       const s = await ytResolve(r.id);
       if (!s || !s.mp4){ toast('MP4 bulunamadı (bazı videolar yalnızca sesli)'); return; }
       ytDownload(s.mp4.url, r.title, 'mp4');
     });
+    btns[2].addEventListener('click', () => {
+      let idx = songs.findIndex(x => x.ytId === r.id);
+      if (idx < 0){ songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: '', ytId: r.id, emoji: '🎵' }); idx = songs.length - 1; }
+      load(idx); play();
+    });
+    btns[3].addEventListener('click', () => {
+      if (songs.some(x => x.ytId === r.id)){ toast('Zaten kitaplığında ✓'); return; }
+      songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: '', ytId: r.id, emoji: '🎵' });
+      renderLibrary();
+      toast('Kitaplığa eklendi ✓');
+    });
     box.appendChild(div);
   });
 }
+
+document.querySelectorAll('.yt-chip').forEach(c => c.addEventListener('click', () => {
+  $('ytInput').value = c.textContent.trim();
+  $('ytForm').dispatchEvent(new Event('submit', { cancelable: true }));
+}));
 
 $('ytForm').addEventListener('submit', async e => {
   e.preventDefault();
