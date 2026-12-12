@@ -132,6 +132,149 @@ $('btnInstall').addEventListener('click',async()=>{
 });
 $('btnInstall').style.display='none';
 
+/* ---------------- YouTube (Invidious/Piped coklu yedek) ---------------- */
+const YT_INSTANCES = [
+  { base: 'https://yt.chocolatemoo53.com', kind: 'invidious' },
+  { base: 'https://api.piped.private.coffee', kind: 'piped' },
+  { base: 'https://inv.nadeko.net', kind: 'invidious' },
+  { base: 'https://invidious.nerdvpn.de', kind: 'invidious' },
+  { base: 'https://pipedapi.adminforge.de', kind: 'piped' }
+];
+
+function ytFetch(url, ms){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), ms || 12000);
+  return fetch(url, { signal: ctrl.signal }).then(r => { clearTimeout(t); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(e => { clearTimeout(t); throw e; });
+}
+const ytWait = ms => new Promise(r => setTimeout(r, ms));
+
+function ytNormInv(j){
+  return (j.items || []).filter(v => v.videoId).map(v => ({
+    id: v.videoId, title: v.title || 'Bilinmeyen', author: v.author || 'YouTube',
+    dur: v.lengthSeconds ? fmtTime(v.lengthSeconds) : '',
+    thumb: 'https://i.ytimg.com/vi/' + v.videoId + '/mqdefault.jpg'
+  }));
+}
+function ytNormPiped(j){
+  return (j.items || []).filter(v => v.url && v.url.indexOf('/watch?v=') === 0).map(v => ({
+    id: v.url.split('v=')[1], title: v.title || 'Bilinmeyen', author: v.uploaderName || 'YouTube',
+    dur: v.duration ? fmtTime(v.duration) : '',
+    thumb: 'https://i.ytimg.com/vi/' + v.url.split('v=')[1] + '/mqdefault.jpg'
+  }));
+}
+
+async function ytSearch(q){
+  for (const inst of YT_INSTANCES){
+    for (let attempt = 0; attempt < 2; attempt++){
+      try {
+        if (inst.kind === 'invidious'){
+          const j = await ytFetch(inst.base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&fields=title,videoId,author,lengthSeconds');
+          if (j && !j.error){ const r = ytNormInv(j); if (r.length) return r; }
+        } else {
+          const j = await ytFetch(inst.base + '/search?q=' + encodeURIComponent(q) + '&filter=videos&region=TR');
+          if (j && !j.error){ const r = ytNormPiped(j); if (r.length) return r; }
+        }
+      } catch (e) { /* sıradaki sunucu */ }
+      await ytWait(500);
+    }
+  }
+  return null;
+}
+
+async function ytResolve(id){
+  for (const inst of YT_INSTANCES){
+    for (let attempt = 0; attempt < 2; attempt++){
+      try {
+        if (inst.kind === 'invidious'){
+          const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams,title');
+          if (j && !j.error){
+            const af = j.adaptiveFormats || [];
+            const pick = itag => af.find(f => f.itag === itag && f.url);
+            const audios = af.filter(f => f.type && f.type.indexOf('audio') === 0 && f.url);
+            const bestAudio = pick(251) || pick(140) || pick(139) || audios[0];
+            const prog = (j.formatStreams || []).filter(f => f.mimeType && f.mimeType.indexOf('video/mp4') === 0 && f.url);
+            const mp4 = prog.find(f => f.itag === 22) || prog.find(f => f.itag === 18) || prog[0];
+            if (bestAudio) return { audio: bestAudio, mp4: mp4 || null };
+          }
+        } else {
+          const j = await ytFetch(inst.base + '/streams/' + id);
+          if (j && !j.error){
+            const audios = (j.audioStreams || []).filter(s => s.url);
+            audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+            const vids = (j.videoStreams || []).filter(s => s.url && s.mimeType && s.mimeType.indexOf('video/mp4') === 0);
+            vids.sort((a, b) => (parseInt(a.quality) || 0) - (parseInt(b.quality) || 0));
+            if (audios[0]) return { audio: audios[0], mp4: vids[0] || null };
+          }
+        }
+      } catch (e) { /* sıradaki */ }
+      await ytWait(500);
+    }
+  }
+  return null;
+}
+
+function ytExt(fmt){
+  const t = (fmt && (fmt.mimeType || fmt.type) || '');
+  if (t.indexOf('mp4') >= 0) return 'm4a';
+  if (t.indexOf('webm') >= 0) return 'opus';
+  return 'm4a';
+}
+function ytDownload(url, title, ext){
+  const safe = title.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) || 'sarki';
+  const a = document.createElement('a');
+  a.href = url; a.download = safe + '.' + ext;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  toast('İndiriliyor: ' + safe + '.' + ext);
+}
+
+function ytRender(results){
+  const box = $('ytResults'); box.innerHTML = '';
+  results.forEach(r => {
+    const div = document.createElement('div');
+    div.className = 'song-item';
+    div.innerHTML =
+      '<img class="yt-thumb" src="' + r.thumb + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
+      '<div class="song-meta"><div class="song-title">' + escapeHtml(r.title) + '</div><div class="song-sub">' + escapeHtml(r.author) + (r.dur ? ' · ' + r.dur : '') + '</div></div>' +
+      '<div class="song-actions" style="opacity:1">' +
+      '<button class="btn icon-btn" type="button" title="Çal">▶</button>' +
+      '<button class="btn yt-dl" type="button" title="Ses indir">⬇ Ses</button>' +
+      '<button class="btn yt-dl" type="button" title="MP4 indir">⬇ MP4</button></div>';
+    const btns = div.querySelectorAll('button');
+    btns[0].addEventListener('click', async () => {
+      btns[0].textContent = '…';
+      const s = await ytResolve(r.id);
+      btns[0].textContent = '▶';
+      if (!s){ toast('Akış alınamadı, sunucular yoğun — tekrar dene'); return; }
+      songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: s.audio.url, emoji: '🎵' });
+      load(songs.length - 1); play();
+      toast('Çalınıyor: ' + r.title);
+    });
+    btns[1].addEventListener('click', async () => {
+      const s = await ytResolve(r.id);
+      if (!s){ toast('Ses bulunamadı — tekrar dene'); return; }
+      ytDownload(s.audio.url, r.title, ytExt(s.audio));
+    });
+    btns[2].addEventListener('click', async () => {
+      const s = await ytResolve(r.id);
+      if (!s || !s.mp4){ toast('MP4 bulunamadı (bazı videolar yalnızca sesli)'); return; }
+      ytDownload(s.mp4.url, r.title, 'mp4');
+    });
+    box.appendChild(div);
+  });
+}
+
+$('ytForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('ytInput').value.trim();
+  if (!q) return;
+  const st = $('ytStatus'); st.textContent = '🔎 "' + q + '" aranıyor…';
+  $('ytResults').innerHTML = '';
+  const res = await ytSearch(q);
+  if (!res){ st.textContent = 'Sonuç bulunamadı ya da tüm sunucular yoğun. Birkaç saniye sonra tekrar dene.'; return; }
+  st.textContent = res.length + ' sonuç bulundu';
+  ytRender(res);
+});
+
 renderLibrary();
-toast('AİDO hazır — "+" ile şarkı ekleyin');
+toast('AİDO hazır — "+" ile şarkı ekleyin, 🔍 Keşfet ile YouTube\'da arayın');
 })();
