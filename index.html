@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#1a1a1a" />
+<title>AİDO — Ücretsiz Müzik Oynatıcı</title>
+<meta name="description" content="AİDO: Ücretsiz, reklamsız müzik oynatıcı. MP3 ve MP4 dinle, indir, çevrimdışı çal." />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="20" stroke="currentColor" stroke-width="3"/><path d="M12 24c0-6.6 5.4-12 12-12s12 5.4 12 12-5.4 12-12 12S12 30.6 12 24Z" fill="currentColor"/><circle cx="24" cy="24" r="4" fill="currentColor"/></svg>
+    </div>
+    <div><div class="name">AİDO</div><div class="tag">Ücretsiz · Reklamsız · Müzik</div></div>
+  </div>
+  <div class="right">
+    <button class="btn ghost" id="btnInstall" type="button" title="Uygulama olarak kur">Kur</button>
+    <button class="btn ghost" id="btnAdd" type="button" title="Şarkı ekle">+</button>
+  </div>
+</header>
+
+<input type="file" id="fileInput" multiple accept="audio/*,video/*" style="display:none" />
+
+<main class="shell">
+  <aside class="sidebar">
+    <div class="nav-item active" data-view="player"><span>🎵</span> Oynatıcı</div>
+    <div class="nav-item" data-view="library"><span>📚</span> Kitaplık</div>
+    <div class="nav-item" data-view="offline"><span>📥</span> Çevrimdışı</div>
+  </aside>
+
+  <section class="view active" id="view-player">
+    <div class="nowplaying">
+      <div class="np-art" id="npArt">
+        <svg viewBox="0 0 96 96" fill="none"><circle cx="48" cy="48" r="44" stroke="#333" stroke-width="3"/><path d="M42 34c0-5 4-9 9-9s9 4 9 9-4 9-9 9-9-4-9-9Z" fill="#888"/><circle cx="48" cy="48" r="8" fill="#888"/></svg>
+      </div>
+      <div class="np-info">
+        <div class="np-title" id="npTitle">Bir şarkı seç</div>
+        <div class="np-artist" id="npArtist">AİDO oynatıcı</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn icon-btn" id="btnPrev" type="button" title="Önceki">⏮</button>
+      <button class="btn play-pause" id="btnPlay" type="button" title="Oynat/Durdur">▶</button>
+      <button class="btn icon-btn" id="btnNext" type="button" title="Sonraki">⏭</button>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="time" id="tCurrent">0:00</div>
+      <input type="range" id="progress" min="0" max="100" value="0" />
+      <div class="time" id="tDuration">0:00</div>
+    </div>
+
+    <div class="row controls2">
+      <button class="btn icon-btn" id="btnRepeat" type="button" title="Tekrar">🔁</button>
+      <button class="btn icon-btn" id="btnShuffle" type="button" title="Karışık">🔀</button>
+      <button class="btn icon-btn" id="btnDownload" type="button" title="İndir">⬇</button>
+    </div>
+
+    <div class="volume-wrap">
+      <span>🔊</span>
+      <input type="range" id="volume" min="0" max="1" step="0.1" value="0.8" />
+    </div>
+  </section>
+
+  <section class="view" id="view-library">
+    <h2>Kitaplık</h2>
+    <div id="libraryList" class="song-list">
+      <div class="empty">Henüz şarkı yok. "+" düğmesiyle MP3/MP4 dosyası ekleyin.</div>
+    </div>
+  </section>
+
+  <section class="view" id="view-offline">
+    <h2>Çevrimdışı</h2>
+    <div id="offlineList" class="song-list">
+      <div class="empty">İndirilenler burada görünür.</div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<audio id="audio" preload="none"></audio>
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
+</body>
+</html>
