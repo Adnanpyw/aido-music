@@ -7,7 +7,7 @@ const fs = require('node:fs');
 /* Kök, betiğin yeriyle CWD farklı olabileceği için önce CWD, sonra betiğin yeri denenir. */
 const CWD = process.cwd();
 const HERE = path.join(__dirname, '..');
-const ROOT = fs.existsSync(path.join(CWD, 'index.html')) ? CWD : HERE;
+const ROOT = HERE;
 
 let JSDOM;
 try {
