@@ -110,12 +110,30 @@ describe('server.js — fmtDur', () => {
 });
 
 describe('app.js — arama normalizasyonu', () => {
+  /* Kaynak, `const X = ...;` bildiriminden bloğun kapandığı satıra kadar alınır.
+     CRLF (Windows) ve LF (Linux) ikisinde de çalışsın diye `\n\n` hiçbir yere
+     kullanılmaz: noktalı virgülle biten son satır aranır. */
   const srcOf = name => {
-    const app = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
+    const app = fs.readFileSync(path.join(ROOT, "app.js"), "utf8").replace(/\r\n/g, "\n");
     const i = app.indexOf("const " + name + " =");
     assert.ok(i >= 0, name + " bulunamadı");
-    const j = app.indexOf("async function searchOne", i);
-    return app.slice(i, j === -1 ? app.length : j).trim().replace(/;$/, "");
+    let at = i;
+    let son = -1;
+    while (at !== -1) {
+      const eol = app.indexOf("\n", at);
+      if (eol === -1) {
+        son = app.length;
+        break;
+      }
+      const satir = app.slice(at, eol).trimEnd();
+      at = eol + 1;
+      if (/\}\)\)?;$/.test(satir) || /^\s*[\w.]+\s*;$/.test(satir)) {
+        son = eol;
+        break;
+      }
+    }
+    assert.ok(son > i, name + " bloğu kapanmadı");
+    return app.slice(i, son).trim();
   };
   const normInvSrc = srcOf("normInv");
   const normPipedSrc = srcOf("normPiped");
