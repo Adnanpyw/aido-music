@@ -1,0 +1,60 @@
+name: AİDO testleri
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Sözdizimi kontrolü
+        shell: bash
+        run: |
+          node --check app.js
+          node --check sw.js
+          node --check server/server.js
+
+      - name: Testler (sahte yt-dlp ile)
+        shell: bash
+        run: node --test tests/
+
+      - name: Gerçek yt-dlp ile /health duman testi
+        shell: bash
+        run: |
+          python -m pip install --quiet yt-dlp
+          node -e "
+          const {spawn}=require('child_process');
+          const http=require('http');
+          const p=spawn(process.execPath,['server/server.js'],{env:{...process.env,AIDO_PORT:'8801'},stdio:'inherit'});
+          let ok=false;
+          p.stdout.on('data',d=>{if(String(d).includes('sunucu hazır'))ok=true});
+          const t=setInterval(()=>{
+            if(!ok)return;
+            http.get('http://127.0.0.1:8801/health',r=>{
+              let b='';r.on('data',c=>b+=c);r.on('end',()=>{
+                console.log(b);clearInterval(t);p.kill();
+                const j=JSON.parse(b);
+                if(!j.ok||!j.ytdlp){console.error('health başarısız');process.exit(1)}
+              });
+            }).on('error',e=>{console.error(e.message);clearInterval(t);p.kill();process.exit(1)});
+          },300);
+          setTimeout(()=>{clearInterval(t);p.kill();console.error('zaman aşımı');process.exit(1)},60000);
+          "
