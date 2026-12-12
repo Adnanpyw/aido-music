@@ -417,7 +417,9 @@
   }
 
   async function downloadFromLocal(id, kind, title) {
-    const base = location.origin.startsWith('http') ? '' : 'http://127.0.0.1:8787';
+    /* Köprü hangi adreste ayaktaysa onu kullan (8787 ya da sayfanın kendi kökeni). */
+    const bridge = await bridgeAlive();
+    const base = bridge || 'http://127.0.0.1:8787';
     const url = base + '/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title);
     const blob = await fetchWithProgress(url);
     const ext = kind === 'mp4' ? 'mp4' : blob.type.includes('webm') ? 'webm' : 'm4a';
@@ -440,22 +442,22 @@
     };
     try {
       let blob = null;
-      /* 1) yerel köprü (yt-dlp) — aynı kökende ya da 127.0.0.1'de */
-      try {
+      /* 1) yerel köprü (yt-dlp): hızlı ve güvenilir. Ayakta mı diye önce bakılır,
+         yoksa 4 sn'lik boş bekleyiş olmaz. */
+      if (await bridgeAlive()) {
         const r = await downloadFromLocal(id, kind, title);
         blob = r.blob;
-      } catch (e) {
-        /* 2) public akış yedeği */
+      } else {
+        /* 2) kamuya açık akış yedeği */
+        if (status) status.textContent = 'Sunucu kapalı — yedek kaynak deneniyor…';
         const s = await ytResolve(id);
-        if (!s) throw new Error('Akış alınamadı');
+        if (!s) throw new Error('yerel sunucu kapalı ve yedek kaynak cevap vermedi');
         const fmt = kind === 'mp4' ? s.mp4 || s.videoOnly : s.audio;
-        if (!fmt) throw new Error('Bu video için ' + label + ' yok');
+        if (!fmt) throw new Error('bu video için ' + label + ' yok');
         blob = await fetchWithProgress(fmt.url, setProg);
-        const ext = kind === 'mp4' ? 'mp4' : fmt.ext === 'webm' ? 'webm' : 'm4a';
         if (!blob.type || blob.type === 'application/octet-stream') {
           blob = new Blob([blob], { type: kind === 'mp4' ? 'video/mp4' : 'audio/mp4' });
         }
-        void ext;
       }
       await saveBlob(blob, { title, sub: author, ytId: id, kind, source: 'youtube' });
       if (status) status.textContent = '✓ Çevrimdışına eklendi: ' + title;
@@ -477,12 +479,39 @@
   const INSTANCES = [
     { base: 'http://127.0.0.1:8787', kind: 'local' },
     { base: '', kind: 'local' },
-    { base: 'https://inv.nadeko.net', kind: 'invidious' },
-    { base: 'https://invidious.nerdvpn.de', kind: 'invidious' },
-    { base: 'https://yt.chocolatemoo53.com', kind: 'invidious' },
-    { base: 'https://pipedapi.adminforge.de', kind: 'piped' },
-    { base: 'https://api.piped.private.coffee', kind: 'piped' },
+    /* Kamuya açık yedekler: çoğu CORS/403 veriyor ya da kapanmış.
+       Yalnızca yerel köprü yokken denenir; gecikmeyi artırmasın diye 4 sn sınırlı. */
+    { base: 'https://inv.nadeko.net', kind: 'invidious', backup: true },
+    { base: 'https://invidious.nerdvpn.de', kind: 'invidious', backup: true },
+    { base: 'https://pipedapi.adminforge.de', kind: 'piped', backup: true },
   ];
+
+  /* Yerel köprü (server/server.js) ayakta mı? Cevap 1 sn içinde gelmezse
+     yedeklere hiç gidilmez: eskiden 7 ayrı istek paralel atıldığı için
+     "delay çok fazla" oluyordu. */
+  let bridgeUp = null;
+  async function bridgeAlive() {
+    if (bridgeUp !== null) return bridgeUp;
+    const bases = ['http://127.0.0.1:8787'];
+    if (/^https?:/.test(location.origin) && location.port !== '8787') bases.push(location.origin);
+    for (const b of bases) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 1200);
+        const r = await fetch(b + '/health', { signal: ctrl.signal });
+        clearTimeout(t);
+        if (r.ok) {
+          const j = await r.json();
+          if (j && j.ok && j.ytdlp) {
+            bridgeUp = b;
+            return b;
+          }
+        }
+      } catch { /* sıradaki */ }
+    }
+    bridgeUp = false;
+    return false;
+  }
 
   function ytFetch(url, ms) {
     const ctrl = new AbortController();
@@ -536,7 +565,7 @@
     const url = inst.kind === 'invidious'
       ? inst.base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&fields=title,videoId,author,lengthSeconds'
       : inst.base + '/search?q=' + encodeURIComponent(q) + '&filter=videos&region=TR';
-    const j = await ytFetch(url, 9000);
+    const j = await ytFetch(url, inst.backup ? 4000 : 20000);
     if (!j || j.error) throw new Error('bos');
     const out = inst.kind === 'invidious' ? normInv(j) : normPiped(j);
     if (!out.length) throw new Error('bos');
@@ -544,9 +573,18 @@
   }
 
   async function search(q) {
-    const jobs = INSTANCES.map(inst => searchOne(inst, q));
+    /* Önce yerel köprü; varsa yedeklere hiç gidilmez (hız).
+       Yoksa yedekler paralel denenir, ilk cevap kazanır. */
+    const bridge = await bridgeAlive();
+    if (bridge) {
+      const inst = { base: bridge, kind: 'local' };
+      try {
+        return await searchOne(inst, q);
+      } catch { /* yedeklere düş */ }
+    }
+    const yedek = INSTANCES.filter(i => i.backup);
     try {
-      return await Promise.any(jobs);
+      return await Promise.any(yedek.map(inst => searchOne(inst, q)));
     } catch {
       return null;
     }
@@ -562,7 +600,7 @@
       return { audio: j.audio, mp4: j.mp4 || null, videoOnly: j.videoOnly || null };
     }
     if (inst.kind === 'invidious') {
-      const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams', 9000);
+      const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams', 4000);
       if (!j || j.error) throw new Error('hata');
       const af = (j.adaptiveFormats || []).filter(x => x.url);
       const audios = af.filter(x => x.type && x.type.indexOf('audio') === 0);
@@ -573,7 +611,7 @@
       if (!bestAudio) throw new Error('ses yok');
       return { audio: bestAudio, mp4, videoOnly: vidOnly };
     }
-    const j = await ytFetch(inst.base + '/streams/' + id, 9000);
+    const j = await ytFetch(inst.base + '/streams/' + id, 4000);
     if (!j || j.error) throw new Error('hata');
     const audios = (j.audioStreams || []).filter(x => x.url).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
     const vids = (j.videoStreams || []).filter(x => x.url && x.mimeType && x.mimeType.indexOf('video/mp4') === 0);
@@ -583,9 +621,20 @@
 
   async function ytResolve(id) {
     if (resolveCache[id]) return resolveCache[id];
+    /* Yerel köprü varsa yalnız o kullanılır: 3 sn'de cevap veriyor.
+       Yoksa kamuya açık yedekler 2 tur denenir (çoğu zaman bulamaz → "failed"). */
+    const bridge = await bridgeAlive();
+    if (bridge) {
+      try {
+        const r = await resolveOne({ base: bridge, kind: 'local' }, id);
+        resolveCache[id] = r;
+        return r;
+      } catch { /* yedeklere düş */ }
+    }
+    const yedek = INSTANCES.filter(i => i.backup);
     for (let round = 0; round < 2; round++) {
       try {
-        const r = await Promise.any(INSTANCES.map(i => resolveOne(i, id)));
+        const r = await Promise.any(yedek.map(i => resolveOne(i, id)));
         resolveCache[id] = r;
         return r;
       } catch {

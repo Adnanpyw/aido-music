@@ -15,6 +15,7 @@ const SITE_DIR = path.join(__dirname, '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const PORT = process.env.AIDO_PORT || 8787;
+const VERSION = require('../package.json').version;
 
 // yt-dlp çalıştırıcısını bul
 const CANDIDATES = [['yt-dlp'], ['python', '-m', 'yt_dlp'], ['py', '-m', 'yt_dlp']];
@@ -49,6 +50,9 @@ const fmtDur = s => {
   return m + ':' + String(x).padStart(2, '0');
 };
 
+const streamCache = new Map();
+const CACHE_MS = 20 * 60 * 1000;
+
 async function resolveStream(id) {
   const j = await ytdlp(['-J', '--no-playlist', '--no-warnings', 'https://www.youtube.com/watch?v=' + id]);
   const fmts = (j.formats || []).filter(f => f.url);
@@ -69,15 +73,25 @@ async function resolveStream(id) {
   };
 }
 
+/* Aynı video 20 dakika içinde tekrar istenirse yt-dlp yeniden çalışmaz.
+   Oynatma anındaki 3-4 sn'lik gecikmenin en büyük sebebi buydu. */
+async function resolveCached(id) {
+  const hit = streamCache.get(id);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  const data = await resolveStream(id);
+  streamCache.set(id, { at: Date.now(), data });
+  if (streamCache.size > 200) streamCache.delete(streamCache.keys().next().value);
+  return data;
+}
+
 // CORS: yalnızca kendi sitemiz ve yerel sayfa. `*` verilirse herhangi bir web sitesi
 // kullanıcının 127.0.0.1:8787 sunucusuna istek atıp yt-dlp çalıştırtabilir.
 const SITE_ORIGIN = process.env.AIDO_SITE_ORIGIN || 'https://adnanpyw.github.io';
-const ALLOWED_ORIGINS = new Set([
-  SITE_ORIGIN,
-  'http://127.0.0.1:' + PORT,
-  'http://localhost:' + PORT
-]);
-const originAllowed = origin => !!origin && ALLOWED_ORIGINS.has(origin);
+/* Yerel sayfa hangi porttan açılırsa açılsın (bot önizlemesi, canlı sunucu, VS Code…)
+   kabul edilir: loopback dışına çıkılmadığı için güvenlik riski yok. */
+const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+const ALLOWED_ORIGINS = new Set([SITE_ORIGIN]);
+const originAllowed = origin => !!origin && (ALLOWED_ORIGINS.has(origin) || LOOPBACK.test(origin));
 
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
@@ -98,16 +112,23 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
 
   try {
-    if (u.pathname === '/health') return json(200, { ok: true, app: 'aido-server', ytdlp: !!YTDLP });
+    if (u.pathname === '/health') return json(200, { ok: true, app: 'aido-server', ytdlp: !!YTDLP, version: VERSION });
 
     if (u.pathname === '/search') {
       const q = u.searchParams.get('q') || '';
       if (!q.trim()) return json(400, { error: 'q gerekli' });
-      const j = await ytdlp(['-J', '--flat-playlist', '--no-warnings', 'ytsearch10:' + q]);
+      /* `--flat-playlist` yalnız liste sayfasını okur (~1-2 sn).
+         Düz `-J` her videoyu tek tek çözdüğü için 6-10 sn gecikme yapıyordu. */
+      let j;
+      try {
+        j = await ytdlp(['-J', '--flat-playlist', '--no-warnings', 'ytsearch12:' + q]);
+      } catch {
+        j = await ytdlp(['-J', '--no-warnings', 'ytsearch8:' + q]);
+      }
       const items = (j.entries || []).filter(e => e.id).map(e => ({
         id: e.id,
         title: e.title || 'Bilinmeyen',
-        author: e.uploader || e.channel || 'YouTube',
+        author: e.uploader || e.channel || e.uploader_id || 'YouTube',
         dur: fmtDur(e.duration),
         thumb: 'https://i.ytimg.com/vi/' + e.id + '/mqdefault.jpg'
       }));
@@ -117,7 +138,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/stream') {
       const id = u.searchParams.get('id') || '';
       if (!/^[A-Za-z0-9_-]{6,20}$/.test(id)) return json(400, { error: 'geçersiz id' });
-      return json(200, await resolveStream(id));
+      return json(200, await resolveCached(id));
     }
 
     if (u.pathname === '/download') {
@@ -141,6 +162,7 @@ const server = http.createServer(async (req, res) => {
       const ctype = kind === 'mp4' ? 'video/mp4' : (ext === 'm4a' ? 'audio/mp4' : ext === 'opus' || ext === 'webm' ? 'audio/webm' : 'application/octet-stream');
       res.writeHead(200, {
         'Content-Type': ctype,
+        'Content-Length': fs.statSync(fp).size,
         'Content-Disposition': 'attachment; filename*=UTF-8\'\'' + encodeURIComponent(title + '.' + ext)
       });
       const stream = fs.createReadStream(fp);
