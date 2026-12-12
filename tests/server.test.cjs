@@ -9,7 +9,9 @@ const net = require('node:net');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const PORT = Number(process.env.AIDO_TEST_PORT || 8792);
+/* Port: dosyaya özel taban + 0-40 arası rastgele ofset.
+   Aynı anda koşan iki test dosyası ya da dolu port yüzünden EADDRINUSE olmasın. */
+const PORT = Number(process.env.AIDO_TEST_PORT || 8792 + Math.floor(Math.random() * 40));
 const BASE = 'http://127.0.0.1:' + PORT;
 const FAKE = path.join(__dirname, 'fake');
 const SITE = 'https://adnanpyw.github.io';

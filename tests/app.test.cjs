@@ -255,7 +255,8 @@ describe('library.js — meta ve sıralama', () => {
 });
 
 /* ---------------- sunucu ---------------- */
-const PORT = Number(process.env.AIDO_TEST_PORT || 8793);
+/* Port: dosyaya özel taban + rastgele ofset (paralel koşuda çakışmasın) */
+const PORT = Number(process.env.AIDO_TEST_PORT || 8850 + Math.floor(Math.random() * 40));
 const BASE = 'http://127.0.0.1:' + PORT;
 const FAKE = path.join(__dirname, 'fake');
 const SITE = 'https://adnanpyw.github.io';
