@@ -28,13 +28,24 @@ jobs:
       - name: Sözdizimi kontrolü
         shell: bash
         run: |
-          node --check app.js
-          node --check sw.js
-          node --check server/server.js
+          for f in app.js auth.js library.js icon.js sw.js server/server.js tools/make-icons.cjs; do node --check "$f"; done
+
+      - name: Bağımlılıklar (jsdom)
+        run: npm install --no-audit --no-fund
 
       - name: Testler (sahte yt-dlp ile)
         shell: bash
         run: node --test tests/*.test.cjs
+
+      - name: DOM duman testi (jsdom)
+        shell: bash
+        run: node tests/dom-smoke.cjs
+
+      - name: İkonlar depoyla tutarlı mı
+        shell: bash
+        run: |
+          node tools/make-icons.cjs
+          git diff --exit-code -- icon-192.png icon-512.png icon-192-orange.png icon-512-orange.png
 
       - name: Gerçek yt-dlp ile /health duman testi
         shell: bash

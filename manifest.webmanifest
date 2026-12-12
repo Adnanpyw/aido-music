@@ -1,21 +1,27 @@
 {
-  "name": "AİDO — Ücretsiz Müzik Oynatıcı",
+  "name": "AİDO — Müzik",
   "short_name": "AİDO",
-  "description": "Ücretsiz, reklamsız müzik oynatıcı: MP3/MP4 dinle ve indir, çevrimdışı çal.",
+  "description": "Reklamsız müzik oynatıcı: ara, dinle, MP3/MP4 indir, çevrimdışı çal.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
-  "background_color": "#0f0f11",
-  "theme_color": "#1a1a1a",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#e11d2e",
   "lang": "tr",
-  "categories": ["music","utilities","productivity"],
+  "dir": "ltr",
+  "categories": ["music", "entertainment", "utilities"],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icon-192-maskable.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Keşfet", "url": "./index.html#discover" },
+    { "name": "Çevrimdışı", "url": "./index.html#offline" }
   ],
   "id": "./"
 }

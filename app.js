@@ -1,336 +1,886 @@
-/* AİDO — müzík oynatıcı · tamamen cihaz içi, internete baglanmaz */
-(()=>{
-'use strict';
-const $ = id => document.getElementById(id);
-const audio = $('audio');
-const btnPlay = $('btnPlay');
-const btnPrev = $('btnPrev');
-const btnNext = $('btnNext');
-const btnRepeat = $('btnRepeat');
-const btnShuffle = $('btnShuffle');
-const btnDownload = $('btnDownload');
-const progress = $('progress');
-const volume = $('volume');
-const npTitle = $('npTitle');
-const npArtist = $('npArtist');
-const npArt = $('npArt');
-const tCurrent = $('tCurrent');
-const tDuration = $('tDuration');
-const fileInput = $('fileInput');
-const btnAdd = $('btnAdd');
+/* AİDO — müzik oynatıcı.
+   Keşfet: yerel yt-dlp köprüsü ya da public Invidious/Piped yedeği.
+   İndirme: dosya IndexedDB'ye yazılır → çevrimdışı sekmesinde kalıcı olur.
+   Oynatıcı: tek, sabit alt çubuk. Tek düğme: oynat/duraklat. */
+(() => {
+  'use strict';
 
-let songs = [];
-let currentIndex = -1;
-let isPlaying = false;
-let repeat = false;
-let shuffle = false;
-let offlineCache = {};
+  const $ = id => document.getElementById(id);
+  const audio = $('audio');
+  const THEME_KEY = 'aido.theme';
 
-/* ---------------- helpers ---------------- */
-function fmtTime(s){
-  if(!s || isNaN(s)) return '0:00';
-  const m = Math.floor(s/60); const sec = Math.floor(s%60);
-  return m + ':' + String(sec).padStart(2,'0');
-}
-function toast(msg){
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'), 2200);
-}
-function setArt(emoji){
-  npArt.innerHTML = '<div style="width:64px;height:64px;border-radius:50%;background:#141418;border:1px solid #333;display:grid;place-items:center;font-size:34px">'+emoji+'</div>';
-}
-function renderLibrary(){
-  const list = $('libraryList'); list.innerHTML = '';
-  if(songs.length === 0){ list.innerHTML = '<div class="empty">Henüz şarkı yok. "+" düğmesiyle MP3/MP4 dosyası ekleyin.</div>'; return; }
-  songs.forEach((s,i)=>{
-    const div = document.createElement('div');
-    div.className = 'song-item' + (i === currentIndex ? ' active' : '');
-    div.innerHTML =
-      '<div class="song-thumb">'+ (s.emoji||'🎵') +'</div>' +
-      '<div class="song-meta"><div class="song-title">'+escapeHtml(s.name||'Bilinmeyen')+'</div><div class="song-sub">'+escapeHtml(s.type||'')+' · '+fmtSize(s.size||0)+'</div></div>' +
-      '<div class="song-actions"><button class="btn icon-btn" type="button" title="Oynat">▶</button><button class="btn icon-btn" type="button" title="İndir">⬇</button></div>';
-    div.querySelector('button:first-child').addEventListener('click',(e)=>{e.stopPropagation();load(i);play();});
-    div.querySelector('button:last-child').addEventListener('click',(e)=>{e.stopPropagation();downloadSong(s);});
-    div.addEventListener('click',()=>{load(i);play();});
-    list.appendChild(div);
-  });
-}
-function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c])); }
-function fmtSize(b){
-  if(!b) return '-'; const kb=b/1024; if(kb<1024) return Math.round(kb)+' KB'; return Math.round(kb/1024)+' MB';
-}
-
-/* ---------------- player core ---------------- */
-function load(i){
-  if(i<0 || i>=songs.length) return;
-  currentIndex = i; const s = songs[i];
-  npTitle.textContent = s.name||'Bilinmeyen';
-  npArtist.textContent = s.type||'AİDO';
-  setArt(s.emoji||'🎵');
-  audio.volume = parseFloat(volume.value||0.8);
-  renderLibrary();
-  if(s.ytId){
-    ytResolve(s.ytId).then(r=>{
-      if(r && currentIndex===i){ s.url = r.audio.url; audio.src = r.audio.url; if(isPlaying) audio.play().catch(()=>{}); }
-      else if(!r){ toast('Akış alınamadı — tekrar dene'); }
-    });
-  } else {
-    audio.src = s.url;
-    if(isPlaying) audio.play().catch(()=>{});
-  }
-}
-function play(){ if(currentIndex<0) return; isPlaying=true; btnPlay.textContent='⏸'; audio.play().catch(()=>{}); }
-function pause(){ isPlaying=false; btnPlay.textContent='▶'; audio.pause(); }
-function next(){ currentIndex = (currentIndex+1)%songs.length; load(currentIndex); play(); }
-function prev(){ currentIndex = (currentIndex-1+songs.length)%songs.length; load(currentIndex); play(); }
-function toggleRepeat(){ repeat=!repeat; btnRepeat.style.color = repeat ? 'var(--accent)' : ''; toast(repeat?'Tekrar açık':'Tekrar kapalı'); }
-function toggleShuffle(){ shuffle=!shuffle; btnShuffle.style.color = shuffle ? 'var(--accent)' : ''; toast(shuffle?'Karışık açık':'Karışık kapalı'); }
-async function downloadSong(s){
-  let url = s.url;
-  if(s.ytId){ const r = await ytResolve(s.ytId); if(!r){ toast('Akış alınamadı — tekrar dene'); return; } url = r.audio.url; s.url = url; }
-  const a = document.createElement('a'); a.href = url; a.download = s.name||'indirme'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  toast('İndiriliyor: '+s.name);
-}
-
-/* ---------------- events ---------------- */
-btnPlay.addEventListener('click',()=>{ isPlaying ? pause() : play(); });
-btnPrev.addEventListener('click',prev);
-btnNext.addEventListener('click',next);
-btnRepeat.addEventListener('click',toggleRepeat);
-btnShuffle.addEventListener('click',toggleShuffle);
-btnDownload.addEventListener('click',()=>{ if(currentIndex>=0) downloadSong(songs[currentIndex]); });
-volume.addEventListener('input',()=>{ audio.volume = parseFloat(volume.value); });
-
-audio.addEventListener('loadedmetadata',()=>{ progress.max = audio.duration || 100; tDuration.textContent = fmtTime(audio.duration); });
-audio.addEventListener('timeupdate',()=>{ progress.value = audio.currentTime || 0; tCurrent.textContent = fmtTime(audio.currentTime); });
-progress.addEventListener('input',()=>{ audio.currentTime = progress.value; });
-audio.addEventListener('ended',()=>{
-  if(repeat){ audio.currentTime = 0; audio.play(); }
-  else { next(); }
-});
-
-/* ---- dosya ekle ---- */
-btnAdd.addEventListener('click',()=>fileInput.click());
-fileInput.addEventListener('change',async(e)=>{
-  const files = Array.from(e.target.files||[]);
-  for(const f of files){
-    if(!f.type.startsWith('audio/') && !f.type.startsWith('video/')) continue;
-    const url = URL.createObjectURL(f);
-    songs.push({name:f.name, type:f.type, size:f.size, url:url, emoji:f.type.startsWith('video/')?'🎬':'🎵'});
-  }
-  renderLibrary();
-  if(currentIndex<0 && songs.length){ load(songs.length-1); }
-  fileInput.value='';
-});
-
-/* ---- navigate ---- */
-document.querySelectorAll('.nav-item').forEach(el=>{
-  el.addEventListener('click',()=>{
-    document.querySelectorAll('.nav-item,.view').forEach(x=>x.classList.remove('active'));
-    el.classList.add('active'); $('view-'+el.dataset.view).classList.add('active');
-  });
-});
-
-/* ---- install prompt (PWA) ---- */
-let deferredInstall;
-window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredInstall=e; $('btnInstall').style.display='inline-block'; });
-$('btnInstall').addEventListener('click',async()=>{
-  if(!deferredInstall) return;
-  deferredInstall.prompt(); const r = await deferredInstall.userChoice; toast(r.outcome==='accepted'?'Kuruldu!':'İptal edildi'); deferredInstall=null; $('btnInstall').style.display='none';
-});
-$('btnInstall').style.display='none';
-
-/* ---------------- YouTube (Invidious/Piped coklu yedek) ---------------- */
-const YT_INSTANCES = [
-  { base: 'http://127.0.0.1:8787', kind: 'local' },
-  { base: 'https://yt.chocolatemoo53.com', kind: 'invidious' },
-  { base: 'https://api.piped.private.coffee', kind: 'piped' },
-  { base: 'https://inv.nadeko.net', kind: 'invidious' },
-  { base: 'https://invidious.nerdvpn.de', kind: 'invidious' },
-  { base: 'https://pipedapi.adminforge.de', kind: 'piped' }
-];
-
-function ytFetch(url, ms){
-  const ctrl = new AbortController();
-  const t = setTimeout(()=>ctrl.abort(), ms || 8000);
-  return fetch(url, { signal: ctrl.signal }).then(r => { clearTimeout(t); if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch(e => { clearTimeout(t); throw e; });
-}
-const ytWait = ms => new Promise(r => setTimeout(r, ms));
-
-function ytNormInv(j){
-  return (j.items || []).filter(v => v.videoId).map(v => ({
-    id: v.videoId, title: v.title || 'Bilinmeyen', author: v.author || 'YouTube',
-    dur: v.lengthSeconds ? fmtTime(v.lengthSeconds) : '',
-    thumb: 'https://i.ytimg.com/vi/' + v.videoId + '/mqdefault.jpg'
-  }));
-}
-function ytNormPiped(j){
-  return (j.items || []).filter(v => v.url && v.url.indexOf('/watch?v=') === 0).map(v => ({
-    id: v.url.split('v=')[1], title: v.title || 'Bilinmeyen', author: v.uploaderName || 'YouTube',
-    dur: v.duration ? fmtTime(v.duration) : '',
-    thumb: 'https://i.ytimg.com/vi/' + v.url.split('v=')[1] + '/mqdefault.jpg'
-  }));
-}
-
-const ytCache = {};
-async function ytSearch(q){
-  const jobs = YT_INSTANCES.map(inst => (async () => {
-    if (inst.kind === 'local'){
-      const lj = await ytFetch(inst.base + '/search?q=' + encodeURIComponent(q), 20000);
-      const lr = (lj && lj.items) || [];
-      if (!lr.length) throw new Error('bos');
-      return lr;
-    }
-    const j = inst.kind === 'invidious'
-      ? await ytFetch(inst.base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&fields=title,videoId,author,lengthSeconds')
-      : await ytFetch(inst.base + '/search?q=' + encodeURIComponent(q) + '&filter=videos&region=TR');
-    if (!j || j.error) throw new Error('bos');
-    const r = inst.kind === 'invidious' ? ytNormInv(j) : ytNormPiped(j);
-    if (!r.length) throw new Error('bos');
-    return r;
-  })());
-  try { return await Promise.any(jobs); } catch (e) { return null; }
-}
-
-async function ytResolveOne(inst, id){
-  if (inst.kind === 'local'){
-    const j = await ytFetch(inst.base + '/stream?id=' + encodeURIComponent(id), 25000);
-    if (!j || j.error || !j.audio) throw new Error('hata');
-    return { audio: j.audio, mp4: j.mp4 || null, videoOnly: j.videoOnly || null };
-  }
-  if (inst.kind === 'invidious'){
-    const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams,title', 8000);
-    if (!j || j.error) throw new Error('hata');
-    const af = j.adaptiveFormats || [];
-    const audios = af.filter(x => x.type && x.type.indexOf('audio') === 0 && x.url);
-    const bestAudio = af.find(x => x.itag === 251 && x.url) || af.find(x => x.itag === 140 && x.url) || af.find(x => x.itag === 139 && x.url) || audios[0];
-    const prog = (j.formatStreams || []).filter(x => x.mimeType && x.mimeType.indexOf('video/mp4') === 0 && x.url);
-    const mp4 = prog.find(x => x.itag === 22) || prog.find(x => x.itag === 18) || prog[0] || null;
-    const vidOnly = af.filter(x => x.type && x.type.indexOf('video/mp4') === 0 && x.url);
-    if (!bestAudio) throw new Error('ses yok');
-    return { audio: bestAudio, mp4: mp4, videoOnly: vidOnly[0] || null };
-  }
-  const j = await ytFetch(inst.base + '/streams/' + id, 8000);
-  if (!j || j.error) throw new Error('hata');
-  const audios = (j.audioStreams || []).filter(x => x.url);
-  audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-  const vids = (j.videoStreams || []).filter(x => x.url && x.mimeType && x.mimeType.indexOf('video/mp4') === 0);
-  vids.sort((a, b) => (parseInt(a.quality) || 0) - (parseInt(b.quality) || 0));
-  if (!audios[0]) throw new Error('ses yok');
-  return { audio: audios[0], mp4: vids[0] || null, videoOnly: vids[0] || null };
-}
-
-async function ytResolve(id){
-  if (ytCache[id]) return ytCache[id];
-  for (let round = 0; round < 2; round++){
+  /* ---------------- tema ---------------- */
+  function applyTheme(name) {
+    const t = name === 'orange' ? 'orange' : 'red';
+    document.documentElement.setAttribute('data-theme', t);
     try {
-      const r = await Promise.any(YT_INSTANCES.map(inst => ytResolveOne(inst, id)));
-      ytCache[id] = r;
-      return r;
-    } catch (e) { await ytWait(700); }
+      localStorage.setItem(THEME_KEY, t);
+    } catch { /* yok say */ }
+    if (window.AidoIcon) window.AidoIcon.applyBrand(t);
+    const meta = $('themeColorMeta');
+    if (meta) meta.setAttribute('content', t === 'orange' ? '#f97316' : '#e11d2e');
+    return t;
   }
-  return null;
-}
-
-function ytExt(fmt){
-  const t = (fmt && (fmt.mimeType || fmt.type) || '');
-  if (t.indexOf('mp4') >= 0) return 'm4a';
-  if (t.indexOf('webm') >= 0) return 'opus';
-  return 'm4a';
-}
-function ytDownload(url, title, ext){
-  const safe = title.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 80) || 'sarki';
-  const a = document.createElement('a');
-  a.href = url; a.download = safe + '.' + ext;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  toast('İndiriliyor: ' + safe + '.' + ext);
-}
-
-async function ytDownloadLocal(id, kind, title){
-  if (location.origin === 'http://127.0.0.1:8787'){
-    const a = document.createElement('a');
-    a.href = '/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title);
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    toast('İndiriliyor: ' + title);
-    return;
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = applyTheme(cur === 'red' ? 'orange' : 'red');
+    toast(next === 'orange' ? 'Turuncu tema' : 'Kırmızı tema');
   }
-  const r = await fetch('http://127.0.0.1:8787/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title));
-  if (!r.ok) throw new Error('sunucu ' + r.status);
-  const blob = await r.blob();
-  const ext = kind === 'mp4' ? 'mp4' : (blob.type.indexOf('webm') >= 0 ? 'opus' : 'm4a');
-  const url = URL.createObjectURL(blob);
-  ytDownload(url, title, ext);
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
 
-function ytRender(results){
-  const box = $('ytResults'); box.innerHTML = '';
-  results.forEach(r => {
-    const div = document.createElement('div');
-    div.className = 'yt-row';
-    div.innerHTML =
-      '<div class="yt-thumbwrap"><img class="yt-thumb" src="' + r.thumb + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
-      (r.dur ? '<span class="yt-dur">' + r.dur + '</span>' : '') + '</div>' +
-      '<div class="song-meta"><div class="song-title">' + escapeHtml(r.title) + '</div><div class="song-sub">' + escapeHtml(r.author) + '</div></div>' +
-      '<div class="yt-actions">' +
-      '<button class="yt-btn b-mp3" type="button" title="MP3 (ses) indir">🎵</button>' +
-      '<button class="yt-btn b-mp4" type="button" title="MP4 indir">🎥</button>' +
-      '<button class="yt-btn b-play" type="button" title="Çal">▶</button>' +
-      '<button class="yt-btn b-add" type="button" title="Kitaplığa ekle">+</button></div>';
-    const btns = div.querySelectorAll('button');
-    btns[0].addEventListener('click', async () => {
-      const old = btns[0].textContent; btns[0].textContent = '…'; btns[0].disabled = true;
-      toast('Ses hazırlanıyor…');
-      try { await ytDownloadLocal(r.id, 'audio', r.title); btns[0].textContent = old; btns[0].disabled = false; return; } catch (e) { /* sunucu yoksa public akışa düş */ }
-      const s = await ytResolve(r.id);
-      btns[0].textContent = old; btns[0].disabled = false;
-      if (!s){ toast('Akış alınamadı, sunucular yoğun — tekrar dene'); return; }
-      ytDownload(s.audio.url, r.title, ytExt(s.audio));
-    });
-    btns[1].addEventListener('click', async () => {
-      const old = btns[1].textContent; btns[1].textContent = '…'; btns[1].disabled = true;
-      toast('MP4 hazırlanıyor…');
-      try { await ytDownloadLocal(r.id, 'mp4', r.title); btns[1].textContent = old; btns[1].disabled = false; return; } catch (e) { /* sunucu yoksa public akışa düş */ }
-      const s = await ytResolve(r.id);
-      btns[1].textContent = old; btns[1].disabled = false;
-      const target = s && (s.mp4 || s.videoOnly);
-      if (!target){ toast('MP4 bulunamadı (bazı videolar yalnızca sesli)'); return; }
-      ytDownload(target.url, r.title, 'mp4');
-      if (!s.mp4) toast('Not: Bu video yalnızca görüntülü indi, sesi seste ayrılabilir');
-    });
-    btns[2].addEventListener('click', () => {
-      let idx = songs.findIndex(x => x.ytId === r.id);
-      if (idx < 0){ songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: '', ytId: r.id, emoji: '🎵' }); idx = songs.length - 1; }
-      load(idx); play();
-      toast('Çalınıyor: ' + r.title);
-    });
-    btns[3].addEventListener('click', () => {
-      if (songs.some(x => x.ytId === r.id)){ toast('Zaten kitaplığında ✓'); return; }
-      songs.push({ name: r.title, type: 'YouTube · ' + r.author, size: 0, url: '', ytId: r.id, emoji: '🎵' });
-      renderLibrary();
-      toast('Kitaplığa eklendi ✓');
-    });
-    box.appendChild(div);
-  });
-}
+  /* ---------------- yardımcılar ---------------- */
+  function fmtTime(s) {
+    if (!s || isNaN(s) || s < 0) return '0:00';
+    s = Math.floor(s);
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    const h = Math.floor(m / 60);
+    if (h > 0) return h + ':' + String(m % 60).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+    return m + ':' + String(sec).padStart(2, '0');
+  }
+  function fmtSize(b) {
+    if (!b) return '—';
+    const kb = b / 1024;
+    if (kb < 1024) return Math.max(1, Math.round(kb)) + ' KB';
+    const mb = kb / 1024;
+    return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + ' MB';
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  let toastTimer;
+  function toast(msg, ms) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms || 2400);
+  }
+  const safeName = s => String(s || 'sarki').replace(/[\\/:*?"<>|\n\r\t]/g, '').trim().slice(0, 80) || 'sarki';
 
-document.querySelectorAll('.yt-chip').forEach(c => c.addEventListener('click', () => {
-  $('ytInput').value = c.textContent.trim();
-  $('ytForm').dispatchEvent(new Event('submit', { cancelable: true }));
-}));
+  /* ---------------- durum ---------------- */
+  const state = {
+    tab: 'discover',
+    results: [],
+    queue: [],       // oynatma sırası (kitaplıktaki key'ler)
+    index: -1,
+    playing: false,
+    sort: 'custom',
+    objectUrl: null,
+    currentKey: null,
+  };
 
-$('ytForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const q = $('ytInput').value.trim();
-  if (!q) return;
-  const st = $('ytStatus'); st.textContent = '🔎 "' + q + '" aranıyor…';
-  $('ytResults').innerHTML = '';
-  const res = await ytSearch(q);
-  if (!res){ st.textContent = 'Sonuç bulunamadı ya da tüm sunucular yoğun. Birkaç saniye sonra tekrar dene.'; return; }
-  st.textContent = res.length + ' sonuç bulundu';
-  ytRender(res);
-});
+  /* ---------------- çevrimdışı liste ---------------- */
+  function items() {
+    const all = window.AidoLibrary ? window.AidoLibrary.list() : [];
+    if (state.sort === 'custom') return all;
+    const copy = all.slice();
+    if (state.sort === 'title') copy.sort((a, b) => a.title.localeCompare(b.title, 'tr'));
+    if (state.sort === 'new') copy.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    if (state.sort === 'old') copy.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+    return copy;
+  }
 
-renderLibrary();
-toast('AİDO hazır — "+" ile şarkı ekleyin, 🔍 Keşfet ile YouTube\'da arayın');
+  function refreshOfflineCount() {
+    const n = window.AidoLibrary ? window.AidoLibrary.list().length : 0;
+    const pill = $('offlineCount');
+    if (pill) pill.textContent = String(n);
+  }
+
+  function renderOffline() {
+    const box = $('offlineList');
+    const empty = $('offlineEmpty');
+    if (!box) return;
+    const q = ($('offlineInput') && $('offlineInput').value) || '';
+    const all = items();
+    const shown = q ? window.AidoLibrary.search(q) : all;
+    box.innerHTML = '';
+    if (!all.length) {
+      empty.hidden = false;
+      box.hidden = true;
+      setStatus($('offlineStatus'), '0 şarkı');
+      return;
+    }
+    empty.hidden = true;
+    box.hidden = false;
+    if (!shown.length) {
+      box.innerHTML = '<div class="empty">Eşleşen şarkı yok.</div>';
+      setStatus($('offlineStatus'), '0 / ' + all.length + ' şarkı');
+      return;
+    }
+    setStatus($('offlineStatus'), shown.length + ' şarkı' + (q ? ' / ' + all.length : ''));
+    shown.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'song' + (state.currentKey === it.key ? ' playing' : '');
+      row.dataset.key = it.key;
+      row.draggable = state.sort === 'custom' && !q;
+      row.innerHTML =
+        '<span class="drag" aria-hidden="true">⋮⋮</span>' +
+        '<div class="art">' + (it.kind === 'mp4' ? '🎬' : '♪') + '</div>' +
+        '<div class="meta"><div class="title">' + escapeHtml(it.title) + '</div>' +
+        '<div class="sub">' + escapeHtml(it.kind === 'mp4' ? 'MP4' : 'MP3') + ' · ' + fmtSize(it.size) + (it.sub ? ' · ' + escapeHtml(it.sub) : '') + '</div></div>' +
+        '<div class="row-actions">' +
+        '<button class="iconbtn play-row" type="button" title="Oynat" aria-label="Oynat">▶</button>' +
+        '<button class="iconbtn danger del-row" type="button" title="Sil" aria-label="Sil">🗑</button>' +
+        '</div>';
+      row.querySelector('.play-row').addEventListener('click', e => {
+        e.stopPropagation();
+        playKey(it.key);
+      });
+      row.querySelector('.del-row').addEventListener('click', async e => {
+        e.stopPropagation();
+        await deleteItem(it);
+      });
+      row.addEventListener('click', () => playKey(it.key));
+      box.appendChild(row);
+    });
+    wireDrag(box);
+  }
+
+  function setStatus(el, text) {
+    if (el) el.textContent = text;
+  }
+
+  async function deleteItem(it) {
+    const ok = window.confirm('“' + it.title + '” silinsin mi?');
+    if (!ok) return;
+    if (state.currentKey === it.key) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      state.currentKey = null;
+      state.playing = false;
+      updatePlayBtn();
+      $('mpTitle').textContent = 'Bir şarkı seç';
+      $('mpSub').textContent = 'AİDO';
+    }
+    await window.AidoLibrary.remove(it.key);
+    renderOffline();
+    refreshOfflineCount();
+    renderStorage();
+    toast('Silindi');
+  }
+
+  async function renderStorage() {
+    const el = $('storageInfo');
+    if (!el) return;
+    const u = await window.AidoLibrary.usage();
+    if (!u.quota) {
+      el.textContent = 'Dosyalar bu cihazda saklanır.';
+      return;
+    }
+    el.textContent = 'Cihazda kullanılan: ' + fmtSize(u.used) + ' / ' + fmtSize(u.quota) + ' · dosyalar cihazından çıkmaz.';
+  }
+
+  /* ---------------- sürükle-bırak sıralama ---------------- */
+  function wireDrag(box) {
+    let dragKey = null;
+    box.querySelectorAll('.song').forEach(row => {
+      row.addEventListener('dragstart', e => {
+        if (!row.draggable) return;
+        dragKey = row.dataset.key;
+        row.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', dragKey);
+        }
+      });
+      row.addEventListener('dragend', () => {
+        row.classList.remove('dragging');
+        box.querySelectorAll('.song').forEach(r => r.classList.remove('over'));
+        dragKey = null;
+      });
+      row.addEventListener('dragover', e => {
+        if (!dragKey || !row.draggable) return;
+        e.preventDefault();
+        row.classList.add('over');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('over'));
+      row.addEventListener('drop', e => {
+        e.preventDefault();
+        row.classList.remove('over');
+        if (!dragKey || dragKey === row.dataset.key) return;
+        window.AidoLibrary.move(dragKey, row.dataset.key);
+        renderOffline();
+        refreshQueue();
+      });
+    });
+    /* dokunmatik: sürükleme tutamacı ile yukarı/aşağı taşıma */
+    box.querySelectorAll('.drag').forEach(handle => {
+      const row = handle.closest('.song');
+      handle.addEventListener('pointerdown', e => {
+        if (state.sort !== 'custom') return;
+        e.preventDefault();
+        const startY = e.clientY;
+        let moved = false;
+        const onMove = ev => {
+          const dy = ev.clientY - startY;
+          if (Math.abs(dy) > 12) moved = true;
+          const all = [...box.querySelectorAll('.song')];
+          const i = all.indexOf(row);
+          if (dy > 24 && all[i + 1]) {
+            all[i + 1].after(row);
+            row.dataset.movedTo = String(i + 1);
+          } else if (dy < -24 && all[i - 1]) {
+            all[i - 1].before(row);
+            row.dataset.movedTo = String(i - 1);
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          if (!moved) return;
+          const order = [...box.querySelectorAll('.song')].map(r => r.dataset.key);
+          const items = window.AidoLibrary.list();
+          const map = new Map(items.map(x => [x.key, x]));
+          const reordered = order.map(k => map.get(k)).filter(Boolean);
+          window.AidoLibrary.saveList(reordered);
+          renderOffline();
+          refreshQueue();
+          toast('Sıra kaydedildi');
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    });
+  }
+
+  /* ---------------- oynatıcı ---------------- */
+  function refreshQueue() {
+    const items = window.AidoLibrary.list();
+    state.queue = items.map(x => x.key);
+    if (state.currentKey) {
+      const i = state.queue.indexOf(state.currentKey);
+      state.index = i;
+    }
+  }
+
+  function updatePlayBtn() {
+    const b = $('btnPlay');
+    if (b) {
+      b.textContent = state.playing ? '⏸' : '▶';
+      b.setAttribute('aria-label', state.playing ? 'Duraklat' : 'Oynat');
+    }
+  }
+
+  function setNowPlaying(it) {
+    $('mpTitle').textContent = it ? it.title : 'Bir şarkı seç';
+    $('mpSub').textContent = it ? (it.kind === 'mp4' ? 'MP4' : 'MP3') + (it.sub ? ' · ' + it.sub : '') : 'AİDO';
+    const art = $('mpArt');
+    if (art) art.innerHTML = '<span class="note">' + (it && it.kind === 'mp4' ? '🎬' : '♪') + '</span>';
+  }
+
+  async function playKey(key) {
+    const it = window.AidoLibrary.list().find(x => x.key === key);
+    if (!it) {
+      toast('Şarkı bulunamadı');
+      return;
+    }
+    refreshQueue();
+    state.index = state.queue.indexOf(key);
+    state.currentKey = key;
+    setNowPlaying(it);
+    renderOffline();
+    const blob = await window.AidoLibrary.getBlob(key);
+    if (!blob) {
+      toast('Dosya cihazda bulunamadı — yeniden indir');
+      return;
+    }
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = URL.createObjectURL(blob);
+    audio.src = state.objectUrl;
+    audio.volume = 0.9;
+    try {
+      await audio.play();
+      state.playing = true;
+    } catch {
+      state.playing = false;
+      toast('Oynatma başlamadı — tekrar dokun');
+    }
+    updatePlayBtn();
+  }
+
+  function togglePlay() {
+    if (!state.currentKey) {
+      const first = window.AidoLibrary.list()[0];
+      if (first) playKey(first.key);
+      else toast('Önce bir şarkı indir ya da dosya ekle');
+      return;
+    }
+    if (audio.paused) {
+      audio.play().then(() => {
+        state.playing = true;
+        updatePlayBtn();
+      }).catch(() => toast('Oynatma başlamadı'));
+    } else {
+      audio.pause();
+      state.playing = false;
+      updatePlayBtn();
+    }
+  }
+
+  function nextTrack(auto) {
+    refreshQueue();
+    if (!state.queue.length) return;
+    const i = state.index < 0 ? 0 : (state.index + 1) % state.queue.length;
+    if (auto && state.index === state.queue.length - 1 && i === 0) {
+      /* liste başına döndü: tekrar çalma yoksa dur */
+      audio.pause();
+      state.playing = false;
+      updatePlayBtn();
+      return;
+    }
+    playKey(state.queue[i]);
+  }
+
+  /* ---------------- indirme (asıl iş) ---------------- */
+  async function saveBlob(blob, meta) {
+    if (!blob || !blob.size) throw new Error('empty');
+    await window.AidoLibrary.add({
+      title: meta.title,
+      sub: meta.sub,
+      ytId: meta.ytId,
+      kind: meta.kind,
+      blob,
+      mime: blob.type,
+      source: meta.source || 'download',
+    });
+    renderOffline();
+    refreshOfflineCount();
+    renderStorage();
+  }
+
+  async function fetchWithProgress(url, onProgress) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = Number(res.headers.get('content-length') || 0);
+    if (!res.body || !res.body.getReader) {
+      const b = await res.blob();
+      return b;
+    }
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      if (onProgress) onProgress(got, total);
+    }
+    const mime = res.headers.get('content-type') || 'application/octet-stream';
+    return new Blob(chunks, { type: mime });
+  }
+
+  async function downloadFromLocal(id, kind, title) {
+    const base = location.origin.startsWith('http') ? '' : 'http://127.0.0.1:8787';
+    const url = base + '/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title);
+    const blob = await fetchWithProgress(url);
+    const ext = kind === 'mp4' ? 'mp4' : blob.type.includes('webm') ? 'webm' : 'm4a';
+    const fixed = blob.type && blob.type !== 'application/octet-stream' ? blob : new Blob([blob], { type: kind === 'mp4' ? 'video/mp4' : 'audio/mp4' });
+    return { blob: fixed, ext };
+  }
+
+  async function download(id, kind, title, author, btn) {
+    const label = kind === 'mp4' ? 'MP4' : 'MP3';
+    if (btn) {
+      btn.disabled = true;
+      btn.dataset.old = btn.textContent;
+      btn.textContent = '…';
+    }
+    const status = $('searchStatus');
+    const setProg = (got, total) => {
+      if (!status) return;
+      const pct = total ? Math.round((got / total) * 100) + '%' : fmtSize(got);
+      status.textContent = label + ' indiriliyor… ' + pct;
+    };
+    try {
+      let blob = null;
+      /* 1) yerel köprü (yt-dlp) — aynı kökende ya da 127.0.0.1'de */
+      try {
+        const r = await downloadFromLocal(id, kind, title);
+        blob = r.blob;
+      } catch (e) {
+        /* 2) public akış yedeği */
+        const s = await ytResolve(id);
+        if (!s) throw new Error('Akış alınamadı');
+        const fmt = kind === 'mp4' ? s.mp4 || s.videoOnly : s.audio;
+        if (!fmt) throw new Error('Bu video için ' + label + ' yok');
+        blob = await fetchWithProgress(fmt.url, setProg);
+        const ext = kind === 'mp4' ? 'mp4' : fmt.ext === 'webm' ? 'webm' : 'm4a';
+        if (!blob.type || blob.type === 'application/octet-stream') {
+          blob = new Blob([blob], { type: kind === 'mp4' ? 'video/mp4' : 'audio/mp4' });
+        }
+        void ext;
+      }
+      await saveBlob(blob, { title, sub: author, ytId: id, kind, source: 'youtube' });
+      if (status) status.textContent = '✓ Çevrimdışına eklendi: ' + title;
+      toast('Çevrimdışına eklendi ✓');
+      goTab('offline');
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      if (status) status.textContent = 'İndirilemedi: ' + msg;
+      toast('İndirilemedi: ' + msg);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = btn.dataset.old || label;
+      }
+    }
+  }
+
+  /* ---------------- arama ---------------- */
+  const INSTANCES = [
+    { base: 'http://127.0.0.1:8787', kind: 'local' },
+    { base: '', kind: 'local' },
+    { base: 'https://inv.nadeko.net', kind: 'invidious' },
+    { base: 'https://invidious.nerdvpn.de', kind: 'invidious' },
+    { base: 'https://yt.chocolatemoo53.com', kind: 'invidious' },
+    { base: 'https://pipedapi.adminforge.de', kind: 'piped' },
+    { base: 'https://api.piped.private.coffee', kind: 'piped' },
+  ];
+
+  function ytFetch(url, ms) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms || 9000);
+    return fetch(url, { signal: ctrl.signal })
+      .then(r => {
+        clearTimeout(timer);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .catch(e => {
+        clearTimeout(timer);
+        throw e;
+      });
+  }
+
+  const normInv = j =>
+    (j.items || [])
+      .filter(v => v.videoId)
+      .map(v => ({
+        id: v.videoId,
+        title: v.title || 'Bilinmeyen',
+        author: v.author || 'YouTube',
+        dur: v.lengthSeconds ? fmtTime(v.lengthSeconds) : '',
+        thumb: 'https://i.ytimg.com/vi/' + v.videoId + '/mqdefault.jpg',
+      }));
+
+  const normPiped = j =>
+    (j.items || [])
+      .filter(v => v.url && v.url.indexOf('/watch?v=') === 0)
+      .map(v => {
+        const id = v.url.split('v=')[1];
+        return {
+          id,
+          title: v.title || 'Bilinmeyen',
+          author: v.uploaderName || 'YouTube',
+          dur: v.duration ? fmtTime(v.duration) : '',
+          thumb: 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg',
+        };
+      });
+
+  async function searchOne(inst, q) {
+    if (inst.kind === 'local') {
+      const base = inst.base || location.origin;
+      if (!/^https?:/.test(base)) throw new Error('yok');
+      const j = await ytFetch(base + '/search?q=' + encodeURIComponent(q), 20000);
+      const items = (j && j.items) || [];
+      if (!items.length) throw new Error('bos');
+      return items;
+    }
+    const url = inst.kind === 'invidious'
+      ? inst.base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&fields=title,videoId,author,lengthSeconds'
+      : inst.base + '/search?q=' + encodeURIComponent(q) + '&filter=videos&region=TR';
+    const j = await ytFetch(url, 9000);
+    if (!j || j.error) throw new Error('bos');
+    const out = inst.kind === 'invidious' ? normInv(j) : normPiped(j);
+    if (!out.length) throw new Error('bos');
+    return out;
+  }
+
+  async function search(q) {
+    const jobs = INSTANCES.map(inst => searchOne(inst, q));
+    try {
+      return await Promise.any(jobs);
+    } catch {
+      return null;
+    }
+  }
+
+  const resolveCache = {};
+  async function resolveOne(inst, id) {
+    if (inst.kind === 'local') {
+      const base = inst.base || location.origin;
+      if (!/^https?:/.test(base)) throw new Error('yok');
+      const j = await ytFetch(base + '/stream?id=' + encodeURIComponent(id), 25000);
+      if (!j || j.error || !j.audio) throw new Error('hata');
+      return { audio: j.audio, mp4: j.mp4 || null, videoOnly: j.videoOnly || null };
+    }
+    if (inst.kind === 'invidious') {
+      const j = await ytFetch(inst.base + '/api/v1/videos/' + id + '?fields=adaptiveFormats,formatStreams', 9000);
+      if (!j || j.error) throw new Error('hata');
+      const af = (j.adaptiveFormats || []).filter(x => x.url);
+      const audios = af.filter(x => x.type && x.type.indexOf('audio') === 0);
+      const bestAudio = audios.find(x => x.itag === 251) || audios.find(x => x.itag === 140) || audios.find(x => x.itag === 139) || audios[0];
+      const prog = (j.formatStreams || []).filter(x => x.url && x.mimeType && x.mimeType.indexOf('video/mp4') === 0);
+      const mp4 = prog.find(x => x.itag === 22) || prog.find(x => x.itag === 18) || prog[0] || null;
+      const vidOnly = af.filter(x => x.type && x.type.indexOf('video/mp4') === 0)[0] || null;
+      if (!bestAudio) throw new Error('ses yok');
+      return { audio: bestAudio, mp4, videoOnly: vidOnly };
+    }
+    const j = await ytFetch(inst.base + '/streams/' + id, 9000);
+    if (!j || j.error) throw new Error('hata');
+    const audios = (j.audioStreams || []).filter(x => x.url).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+    const vids = (j.videoStreams || []).filter(x => x.url && x.mimeType && x.mimeType.indexOf('video/mp4') === 0);
+    if (!audios[0]) throw new Error('ses yok');
+    return { audio: audios[0], mp4: vids[0] || null, videoOnly: vids[0] || null };
+  }
+
+  async function ytResolve(id) {
+    if (resolveCache[id]) return resolveCache[id];
+    for (let round = 0; round < 2; round++) {
+      try {
+        const r = await Promise.any(INSTANCES.map(i => resolveOne(i, id)));
+        resolveCache[id] = r;
+        return r;
+      } catch {
+        await new Promise(r => setTimeout(r, 600));
+      }
+    }
+    return null;
+  }
+
+  function renderResults() {
+    const box = $('searchResults');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!state.results.length) {
+      $('searchHint').hidden = false;
+      return;
+    }
+    $('searchHint').hidden = true;
+    state.results.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'song result';
+      row.innerHTML =
+        '<div class="art thumb"><img src="' + escapeHtml(r.thumb) + '" alt="" loading="lazy" onerror="this.remove()"></div>' +
+        '<div class="meta"><div class="title">' + escapeHtml(r.title) + '</div>' +
+        '<div class="sub">' + escapeHtml(r.author) + (r.dur ? ' · ' + escapeHtml(r.dur) : '') + '</div></div>' +
+        '<div class="row-actions">' +
+        '<button class="dlbtn mp3" type="button">MP3</button>' +
+        '<button class="dlbtn mp4" type="button">MP4</button>' +
+        '<button class="iconbtn play-row" type="button" title="Oynat" aria-label="Oynat">▶</button>' +
+        '</div>';
+      const mp3 = row.querySelector('.mp3');
+      const mp4 = row.querySelector('.mp4');
+      const play = row.querySelector('.play-row');
+      mp3.addEventListener('click', () => download(r.id, 'audio', r.title, r.author, mp3));
+      mp4.addEventListener('click', () => download(r.id, 'mp4', r.title, r.author, mp4));
+      play.addEventListener('click', async () => {
+        play.disabled = true;
+        play.textContent = '…';
+        try {
+          const s = await ytResolve(r.id);
+          if (!s || !s.audio) throw new Error('Akış alınamadı');
+          if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+          state.objectUrl = null;
+          audio.src = s.audio.url;
+          await audio.play();
+          state.playing = true;
+          state.currentKey = null;
+          state.index = -1;
+          updatePlayBtn();
+          $('mpTitle').textContent = r.title;
+          $('mpSub').textContent = r.author + ' · akış';
+          $('mpArt').innerHTML = '<span class="note">♪</span>';
+        } catch (e) {
+          toast('Oynatılamadı: ' + (e.message || e));
+        } finally {
+          play.disabled = false;
+          play.textContent = '▶';
+        }
+      });
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------------- sekmeler ---------------- */
+  function goTab(name) {
+    state.tab = name;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+    if (name === 'offline') {
+      renderOffline();
+      renderStorage();
+    }
+  }
+
+  /* ---------------- hesap ---------------- */
+  function accountBodyHtml() {
+    const me = window.AidoAuth.current();
+    if (me) {
+      const n = window.AidoLibrary.list().length;
+      return (
+        '<h2>Merhaba, ' + escapeHtml(me.name) + '</h2>' +
+        '<p class="sheet-sub">@' + escapeHtml(me.u) + ' · ' + n + ' çevrimdışı şarkı</p>' +
+        '<button class="wide" id="accLogout" type="button">Çıkış yap</button>'
+      );
+    }
+    return (
+      '<h2>Hesap</h2>' +
+      '<p class="sheet-sub">Çevrimdışı indirmelerin ve sıran her cihazda hesabına bağlı kalsın.</p>' +
+      '<form id="authForm" autocomplete="on">' +
+      '<label>Kullanıcı adı<input name="username" type="text" autocapitalize="none" autocomplete="username" required minlength="3" maxlength="20" placeholder="ör. adnan"></label>' +
+      '<label>Parola<input name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="en az 6 karakter"></label>' +
+      '<div class="auth-actions">' +
+      '<button class="primary" type="submit" data-mode="login">Giriş yap</button>' +
+      '<button class="ghost" type="button" id="accSignup">Hesap oluştur</button>' +
+      '</div>' +
+      '<p class="err" id="authErr"></p>' +
+      '<p class="tiny">Parolan bu cihazda PBKDF2 ile özetlenir, düz metin saklanmaz.</p>' +
+      '</form>'
+    );
+  }
+
+  function openAccount() {
+    const sheet = $('accountSheet');
+    $('accountBody').innerHTML = accountBodyHtml();
+    sheet.hidden = false;
+    wireAccount();
+  }
+  function closeAccount() {
+    $('accountSheet').hidden = true;
+  }
+
+  function wireAccount() {
+    const me = window.AidoAuth.current();
+    const logout = $('accLogout');
+    if (logout) {
+      logout.addEventListener('click', () => {
+        window.AidoAuth.logout();
+        state.currentKey = null;
+        audio.pause();
+        audio.removeAttribute('src');
+        state.playing = false;
+        updatePlayBtn();
+        closeAccount();
+        updateAvatar();
+        renderOffline();
+        refreshOfflineCount();
+        toast('Çıkış yapıldı');
+      });
+      return;
+    }
+    const form = $('authForm');
+    if (!form) return;
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = $('authErr');
+      err.textContent = '';
+      const fd = new FormData(form);
+      try {
+        const u = await window.AidoAuth.login(fd.get('username'), fd.get('password'));
+        const moved = window.AidoAuth.adoptGuestLibrary();
+        closeAccount();
+        renderOffline();
+        refreshOfflineCount();
+        toast('Hoş geldin, ' + u.name + (moved ? ' · ' + moved + ' indirme taşındı' : ''));
+      } catch (ex) {
+        err.textContent = authMessage(ex.message);
+      }
+    });
+    const signup = $('accSignup');
+    if (signup) {
+      signup.addEventListener('click', async () => {
+        const form2 = $('authForm');
+        const fd = new FormData(form2);
+        const err = $('authErr');
+        err.textContent = '';
+        try {
+          const u = await window.AidoAuth.signup({ username: fd.get('username'), password: fd.get('password') });
+          const moved = window.AidoAuth.adoptGuestLibrary();
+          closeAccount();
+          updateAvatar();
+          renderOffline();
+          refreshOfflineCount();
+          toast('Hesap açıldı: ' + u.name + (moved ? ' · ' + moved + ' indirme taşındı' : ''));
+        } catch (ex) {
+          err.textContent = authMessage(ex.message);
+        }
+      });
+    }
+  }
+
+  function authMessage(code) {
+    const map = {
+      'auth.err.user': 'Kullanıcı adı 3–20 karakter, harf/rakam/_/. olmalı.',
+      'auth.err.pw': 'Parola en az 6 karakter olmalı.',
+      'auth.err.taken': 'Bu kullanıcı adı alınmış.',
+      'auth.err.credentials': 'Kullanıcı adı veya parola hatalı.',
+      'auth.err.secure': 'Bu tarayıcıda güvenli özet (Web Crypto) yok. Yerel sunucudan (http://127.0.0.1:8787) aç.',
+      'auth.err.storage': 'Cihaz depolaması dolu.',
+    };
+    return map[code] || 'Bir şeyler ters gitti.';
+  }
+
+  /* ---------------- bağlama ---------------- */
+  function bind() {
+    const theme = (() => {
+      try {
+        return localStorage.getItem(THEME_KEY) || 'red';
+      } catch {
+        return 'red';
+      }
+    })();
+    applyTheme(theme);
+
+    $('btnTheme').addEventListener('click', toggleTheme);
+    $('btnPlay').addEventListener('click', togglePlay);
+    $('btnAccount').addEventListener('click', openAccount);
+    $('accountClose').addEventListener('click', closeAccount);
+    $('accountSheet').addEventListener('click', e => {
+      if (e.target === $('accountSheet')) closeAccount();
+    });
+
+    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => goTab(t.dataset.tab)));
+
+    $('searchForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const q = $('searchInput').value.trim();
+      if (!q) return;
+      const st = $('searchStatus');
+      st.textContent = '“' + q + '” aranıyor…';
+      $('searchResults').innerHTML = '';
+      const res = await search(q);
+      if (!res) {
+        st.textContent = 'Sonuç yok ya da kaynaklar meşgul. Yerel köprü için: node server/server.js';
+        $('searchHint').hidden = false;
+        return;
+      }
+      state.results = res;
+      st.textContent = res.length + ' sonuç';
+      renderResults();
+    });
+
+    document.querySelectorAll('.chip').forEach(c =>
+      c.addEventListener('click', () => {
+        if (!c.closest('#chips')) return;
+        $('searchInput').value = c.textContent.trim();
+        $('searchForm').dispatchEvent(new Event('submit', { cancelable: true }));
+      }),
+    );
+
+    $('offlineInput').addEventListener('input', renderOffline);
+    $('offlineClear').addEventListener('click', () => {
+      $('offlineInput').value = '';
+      renderOffline();
+    });
+    $('btnSort').addEventListener('click', () => {
+      const order = ['custom', 'title', 'new', 'old'];
+      const label = { custom: 'özel', title: 'A-Z', new: 'yeni', old: 'eski' };
+      state.sort = order[(order.indexOf(state.sort) + 1) % order.length];
+      $('btnSort').textContent = 'Sırala: ' + label[state.sort];
+      renderOffline();
+    });
+
+    $('btnAddFile').addEventListener('click', () => $('fileInput').click());
+    $('fileInput').addEventListener('change', async e => {
+      const files = [...(e.target.files || [])];
+      let ok = 0;
+      for (const f of files) {
+        if (!/^(audio|video)\//.test(f.type) && !/\.(mp3|mp4|m4a|webm|ogg|wav)$/i.test(f.name)) continue;
+        try {
+          await saveBlob(f, {
+            title: f.name.replace(/\.[^.]+$/, ''),
+            sub: 'dosya',
+            kind: /^video\//.test(f.type) || /\.mp4$/i.test(f.name) ? 'mp4' : 'audio',
+            source: 'file',
+          });
+          ok++;
+        } catch (err) {
+          toast('Eklenemedi: ' + f.name);
+        }
+      }
+      e.target.value = '';
+      if (ok) {
+        toast(ok + ' dosya çevrimdışına eklendi');
+        goTab('offline');
+      }
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      const dur = audio.duration || 0;
+      const cur = audio.currentTime || 0;
+      $('tCur').textContent = fmtTime(cur);
+      $('tDur').textContent = fmtTime(dur);
+      const pct = dur ? (cur / dur) * 1000 : 0;
+      $('seek').value = String(Math.round(pct));
+      $('mpBar').style.width = (dur ? (cur / dur) * 100 : 0) + '%';
+    });
+    audio.addEventListener('loadedmetadata', () => {
+      $('tDur').textContent = fmtTime(audio.duration);
+    });
+    audio.addEventListener('play', () => {
+      state.playing = true;
+      updatePlayBtn();
+    });
+    audio.addEventListener('pause', () => {
+      state.playing = false;
+      updatePlayBtn();
+    });
+    audio.addEventListener('ended', () => nextTrack(true));
+    $('seek').addEventListener('input', () => {
+      if (!audio.duration) return;
+      audio.currentTime = (Number($('seek').value) / 1000) * audio.duration;
+    });
+
+    /* PWA kurulum */
+    let deferred = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferred = e;
+      $('btnInstall').hidden = false;
+    });
+    $('btnInstall').addEventListener('click', async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      await deferred.userChoice;
+      deferred = null;
+      $('btnInstall').hidden = true;
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      }
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+  }
+
+  /* ---------------- açılış ---------------- */
+  async function boot() {
+    bind();
+    goTab('discover');
+    updatePlayBtn();
+    setNowPlaying(null);
+    renderOffline();
+    refreshOfflineCount();
+    renderStorage();
+    updateAvatar();
+  }
+
+  function updateAvatar() {
+    const me = window.AidoAuth ? window.AidoAuth.current() : null;
+    const av = $('btnAccount');
+    if (av) av.textContent = me ? me.name.slice(0, 1).toUpperCase() : "?";
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

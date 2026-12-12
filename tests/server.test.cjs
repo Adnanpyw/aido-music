@@ -1,6 +1,6 @@
 /* AİDO sunucu entegrasyon testleri (node:test, bağımlılık yok).
    Sahte yt-dlp: tests/fake/yt_dlp paketi (PYTHONPATH ile devreye girer).
-   Çalıştır: node --test tests/ */
+   Çalıştır: node --test tests/*.test.cjs */
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -9,7 +9,7 @@ const net = require('node:net');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const PORT = Number(process.env.AIDO_TEST_PORT || 8791);
+const PORT = Number(process.env.AIDO_TEST_PORT || 8792);
 const BASE = 'http://127.0.0.1:' + PORT;
 const FAKE = path.join(__dirname, 'fake');
 const SITE = 'https://adnanpyw.github.io';

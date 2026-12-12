@@ -1,109 +1,117 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="red">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#1a1a1a" />
-<title>AİDO — Ücretsiz Müzik Oynatıcı</title>
-<meta name="description" content="AİDO: Ücretsiz, reklamsız müzik oynatıcı. MP3 ve MP4 dinle, indir, çevrimdışı çal." />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#e11d2e" id="themeColorMeta" />
+<title>AİDO — Müzik</title>
+<meta name="description" content="AİDO: reklamsız müzik oynatıcı. Ara, dinle, MP3/MP4 indir, çevrimdışı çal." />
 <link rel="manifest" href="manifest.webmanifest" />
-<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" id="favicon" />
+<link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<header class="bar">
+
+<header class="topbar">
   <div class="brand">
-    <div class="logo" aria-hidden="true">
-      <svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="20" stroke="currentColor" stroke-width="3"/><path d="M12 24c0-6.6 5.4-12 12-12s12 5.4 12 12-5.4 12-12 12S12 30.6 12 24Z" fill="currentColor"/><circle cx="24" cy="24" r="4" fill="currentColor"/></svg>
-    </div>
-    <div><div class="name">AİDO</div><div class="tag">Ücretsiz · Reklamsız · Müzik</div></div>
+    <span class="brand-logo" id="brandLogo" aria-hidden="true"></span>
+    <span class="brand-name">AİDO</span>
   </div>
-  <div class="right">
-    <button class="btn ghost" id="btnInstall" type="button" title="Uygulama olarak kur">Kur</button>
-    <button class="btn ghost" id="btnAdd" type="button" title="Şarkı ekle">+</button>
+  <div class="top-actions">
+    <button class="iconbtn" id="btnInstall" type="button" title="Uygulama olarak kur" hidden>⤓</button>
+    <button class="iconbtn" id="btnTheme" type="button" title="Tema değiştir" aria-label="Tema değiştir">
+      <span class="theme-dot" id="themeDot"></span>
+    </button>
+    <button class="avatar" id="btnAccount" type="button" title="Hesap" aria-label="Hesap">?</button>
   </div>
 </header>
 
-<input type="file" id="fileInput" multiple accept="audio/*,video/*" style="display:none" />
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="discover" role="tab">Keşfet</button>
+  <button class="tab" data-tab="offline" role="tab">Çevrimdışı <span class="pill" id="offlineCount">0</span></button>
+</nav>
 
-<main class="shell">
-  <aside class="sidebar">
-    <div class="nav-item active" data-view="youtube"><span>🔍</span> Keşfet</div>
-    <div class="nav-item" data-view="player"><span>🎵</span> Oynatıcı</div>
-    <div class="nav-item" data-view="library"><span>📚</span> Kitaplık</div>
-    <div class="nav-item" data-view="offline"><span>📥</span> Çevrimdışı</div>
-  </aside>
-
-  <section class="view" id="view-player">
-    <div class="nowplaying">
-      <div class="np-art" id="npArt">
-        <svg viewBox="0 0 96 96" fill="none"><circle cx="48" cy="48" r="44" stroke="#333" stroke-width="3"/><path d="M42 34c0-5 4-9 9-9s9 4 9 9-4 9-9 9-9-4-9-9Z" fill="#888"/><circle cx="48" cy="48" r="8" fill="#888"/></svg>
-      </div>
-      <div class="np-info">
-        <div class="np-title" id="npTitle">Bir şarkı seç</div>
-        <div class="np-artist" id="npArtist">AİDO oynatıcı</div>
-      </div>
-    </div>
-
-    <div class="controls">
-      <button class="btn icon-btn" id="btnPrev" type="button" title="Önceki">⏮</button>
-      <button class="btn play-pause" id="btnPlay" type="button" title="Oynat/Durdur">▶</button>
-      <button class="btn icon-btn" id="btnNext" type="button" title="Sonraki">⏭</button>
-    </div>
-
-    <div class="progress-wrap">
-      <div class="time" id="tCurrent">0:00</div>
-      <input type="range" id="progress" min="0" max="100" value="0" />
-      <div class="time" id="tDuration">0:00</div>
-    </div>
-
-    <div class="row controls2">
-      <button class="btn icon-btn" id="btnRepeat" type="button" title="Tekrar">🔁</button>
-      <button class="btn icon-btn" id="btnShuffle" type="button" title="Karışık">🔀</button>
-      <button class="btn icon-btn" id="btnDownload" type="button" title="İndir">⬇</button>
-    </div>
-
-    <div class="volume-wrap">
-      <span>🔊</span>
-      <input type="range" id="volume" min="0" max="1" step="0.1" value="0.8" />
-    </div>
-  </section>
-
-  <section class="view" id="view-library">
-    <h2>Kitaplık</h2>
-    <div id="libraryList" class="song-list">
-      <div class="empty">Henüz şarkı yok. "+" düğmesiyle MP3/MP4 dosyası ekleyin.</div>
-    </div>
-  </section>
-
-  <section class="view" id="view-offline">
-    <h2>Çevrimdışı</h2>
-    <div id="offlineList" class="song-list">
-      <div class="empty">İndirilenler burada görünür.</div>
-    </div>
-  </section>
-
-  <section class="view active" id="view-youtube">
-    <h2>YouTube'da Ara</h2>
-    <form id="ytForm" class="yt-search">
-      <input id="ytInput" type="search" placeholder="Şarkı veya sanatçı yaz... (ör. Tarkan Dudu)" autocomplete="off" />
-      <button class="btn play-pause" id="ytBtn" type="submit">Ara</button>
+<main id="main">
+  <!-- KEŞFET -->
+  <section class="panel active" id="tab-discover" role="tabpanel">
+    <form class="searchbar" id="searchForm" autocomplete="off">
+      <span class="search-ico" aria-hidden="true">⌕</span>
+      <input id="searchInput" type="search" placeholder="Şarkı, sanatçı ara…" enterkeyhint="search" />
+      <button class="searchbtn" id="searchBtn" type="submit">Ara</button>
     </form>
-    <div class="yt-chips">
-      <button class="yt-chip" type="button">Era7</button>
-      <button class="yt-chip" type="button">Tarkan</button>
-      <button class="yt-chip" type="button">Sezen Aksu</button>
-      <button class="yt-chip" type="button">Sagopa Kajmer</button>
-      <button class="yt-chip" type="button">Mustafa Ceceli</button>
+    <div class="chips" id="chips">
+      <button class="chip" type="button">Tarkan</button>
+      <button class="chip" type="button">Sezen Aksu</button>
+      <button class="chip" type="button">Sagopa Kajmer</button>
+      <button class="chip" type="button">Era7</button>
+      <button class="chip" type="button">Duman</button>
+      <button class="chip" type="button">Lofi</button>
     </div>
-    <div id="ytStatus" class="yt-status"></div>
-    <div id="ytResults" class="song-list"></div>
+    <div class="status" id="searchStatus"></div>
+    <div class="list" id="searchResults"></div>
+    <div class="hint" id="searchHint">
+      <h3>AİDO'ya hoş geldin</h3>
+      <p>Yukarıdan şarkı ara, <b>▶</b> ile dinle, <b>MP3</b> ya da <b>MP4</b> ile indir. İndirdiklerin çevrimdışı sekmesinde durur ve uygulamayı kapatsan da orada kalır.</p>
+    </div>
+  </section>
+
+  <!-- ÇEVRİMDIŞI -->
+  <section class="panel" id="tab-offline" role="tabpanel">
+    <form class="searchbar small" id="offlineForm" autocomplete="off">
+      <span class="search-ico" aria-hidden="true">⌕</span>
+      <input id="offlineInput" type="search" placeholder="İndirilenlerde ara…" enterkeyhint="search" />
+      <button class="iconbtn ghost" id="offlineClear" type="button" title="Aramayı temizle">✕</button>
+    </form>
+    <div class="row-between">
+      <div class="status" id="offlineStatus">0 şarkı</div>
+      <div class="mini-actions">
+        <button class="chip" id="btnAddFile" type="button">+ Dosya ekle</button>
+        <button class="chip" id="btnSort" type="button">Sırala: özel</button>
+      </div>
+    </div>
+    <div class="list sortable" id="offlineList"></div>
+    <div class="hint" id="offlineEmpty">
+      <h3>Henüz indirme yok</h3>
+      <p>Keşfet'te bir şarkının <b>MP3</b> veya <b>MP4</b> düğmesine bas; dosya buraya iner. Cihazındaki MP3/MP4 dosyalarını da <b>+ Dosya ekle</b> ile ekleyebilirsin.</p>
+    </div>
+    <p class="tiny" id="storageInfo"></p>
   </section>
 </main>
 
-<div id="toast" class="toast hidden"></div>
-<audio id="audio" preload="none"></audio>
+<!-- ALT OYNATICI: her zaman görünür -->
+<div class="miniplayer" id="miniplayer">
+  <div class="mp-progress"><div class="mp-bar" id="mpBar"></div></div>
+  <div class="mp-row">
+    <div class="mp-art" id="mpArt"><span class="note">♪</span></div>
+    <div class="mp-meta">
+      <div class="mp-title" id="mpTitle">Bir şarkı seç</div>
+      <div class="mp-sub" id="mpSub">AİDO</div>
+    </div>
+    <button class="iconbtn play" id="btnPlay" type="button" title="Oynat / Duraklat" aria-label="Oynat">▶</button>
+  </div>
+  <div class="mp-seek">
+    <span class="t" id="tCur">0:00</span>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Konum" />
+    <span class="t" id="tDur">0:00</span>
+  </div>
+</div>
+
+<!-- HESAP -->
+<div class="sheet" id="accountSheet" hidden>
+  <div class="sheet-card">
+    <button class="sheet-close" id="accountClose" type="button" aria-label="Kapat">✕</button>
+    <div id="accountBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.mp4,.m4a,.webm,.ogg" multiple hidden />
+<audio id="audio" preload="metadata"></audio>
+
+<script src="icon.js"></script>
+<script src="auth.js"></script>
+<script src="library.js"></script>
 <script src="app.js"></script>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
 </body>
 </html>
