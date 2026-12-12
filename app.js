@@ -246,6 +246,16 @@ function ytDownload(url, title, ext){
   toast('İndiriliyor: ' + safe + '.' + ext);
 }
 
+async function ytDownloadLocal(id, kind, title){
+  const r = await fetch('http://127.0.0.1:8787/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title));
+  if (!r.ok) throw new Error('sunucu ' + r.status);
+  const blob = await r.blob();
+  const ext = kind === 'mp4' ? 'mp4' : (blob.type.indexOf('webm') >= 0 ? 'opus' : 'm4a');
+  const url = URL.createObjectURL(blob);
+  ytDownload(url, title, ext);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 function ytRender(results){
   const box = $('ytResults'); box.innerHTML = '';
   results.forEach(r => {
@@ -264,6 +274,7 @@ function ytRender(results){
     btns[0].addEventListener('click', async () => {
       const old = btns[0].textContent; btns[0].textContent = '…'; btns[0].disabled = true;
       toast('Ses hazırlanıyor…');
+      try { await ytDownloadLocal(r.id, 'audio', r.title); btns[0].textContent = old; btns[0].disabled = false; return; } catch (e) { /* sunucu yoksa public akışa düş */ }
       const s = await ytResolve(r.id);
       btns[0].textContent = old; btns[0].disabled = false;
       if (!s){ toast('Akış alınamadı, sunucular yoğun — tekrar dene'); return; }
@@ -272,6 +283,7 @@ function ytRender(results){
     btns[1].addEventListener('click', async () => {
       const old = btns[1].textContent; btns[1].textContent = '…'; btns[1].disabled = true;
       toast('MP4 hazırlanıyor…');
+      try { await ytDownloadLocal(r.id, 'mp4', r.title); btns[1].textContent = old; btns[1].disabled = false; return; } catch (e) { /* sunucu yoksa public akışa düş */ }
       const s = await ytResolve(r.id);
       btns[1].textContent = old; btns[1].disabled = false;
       const target = s && (s.mp4 || s.videoOnly);
