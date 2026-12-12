@@ -4,15 +4,19 @@
 const path = require('node:path');
 const fs = require('node:fs');
 
+/* Kök, betiğin yeriyle CWD farklı olabileceği için önce CWD, sonra betiğin yeri denenir. */
+const CWD = process.cwd();
+const HERE = path.join(__dirname, '..');
+const ROOT = fs.existsSync(path.join(CWD, 'index.html')) ? CWD : HERE;
+
 let JSDOM;
 try {
-  ({ JSDOM } = require('jsdom'));
-} catch {
+  ({ JSDOM } = require(path.join(ROOT, 'node_modules', 'jsdom')));
+} catch (e) {
+  if (process.env.AIDO_DOM_DEBUG) console.log('jsdom yüklenemedi:', e.message);
   console.log('jsdom yok — dom-smoke atlandı');
   process.exit(0);
 }
-
-const ROOT = path.join(__dirname, '..');
 
 (async () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
