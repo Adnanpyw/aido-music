@@ -63,4 +63,13 @@ ${bg}
   }
 
   window.AidoIcon = { THEMES, markSvg, markDataUri, markPng, applyBrand };
+
+  /* Yapım aşaması kartındaki logo: sayfa açılır açılmaz temayı uygula ki
+     örtü doğru renkte görünsün (app.js henüz yüklenmemiş olabilir). */
+  try {
+    const t = localStorage.getItem('aido.theme') === 'orange' ? 'orange' : 'red';
+    document.documentElement.setAttribute('data-theme', t);
+    const bl = document.getElementById('buildLogo');
+    if (bl) bl.innerHTML = markSvg(96, t);
+  } catch { /* yok say */ }
 })();
