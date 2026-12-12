@@ -247,6 +247,13 @@ function ytDownload(url, title, ext){
 }
 
 async function ytDownloadLocal(id, kind, title){
+  if (location.origin === 'http://127.0.0.1:8787'){
+    const a = document.createElement('a');
+    a.href = '/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title);
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    toast('İndiriliyor: ' + title);
+    return;
+  }
   const r = await fetch('http://127.0.0.1:8787/download?id=' + encodeURIComponent(id) + '&kind=' + kind + '&title=' + encodeURIComponent(title));
   if (!r.ok) throw new Error('sunucu ' + r.status);
   const blob = await r.blob();
