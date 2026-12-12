@@ -31,6 +31,7 @@
     <div class="nav-item active" data-view="player"><span>🎵</span> Oynatıcı</div>
     <div class="nav-item" data-view="library"><span>📚</span> Kitaplık</div>
     <div class="nav-item" data-view="offline"><span>📥</span> Çevrimdışı</div>
+    <div class="nav-item" data-view="youtube"><span>🔍</span> Keşfet</div>
   </aside>
 
   <section class="view active" id="view-player">
@@ -80,6 +81,16 @@
     <div id="offlineList" class="song-list">
       <div class="empty">İndirilenler burada görünür.</div>
     </div>
+  </section>
+
+  <section class="view" id="view-youtube">
+    <h2>YouTube'da Ara</h2>
+    <form id="ytForm" class="yt-search">
+      <input id="ytInput" type="search" placeholder="Şarkı veya sanatçı yaz... (ör. Tarkan Dudu)" autocomplete="off" />
+      <button class="btn play-pause" id="ytBtn" type="submit">Ara</button>
+    </form>
+    <div id="ytStatus" class="yt-status"></div>
+    <div id="ytResults" class="song-list"></div>
   </section>
 </main>
 
