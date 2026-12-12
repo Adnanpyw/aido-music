@@ -69,14 +69,33 @@ async function resolveStream(id) {
   };
 }
 
+// CORS: yalnızca kendi sitemiz ve yerel sayfa. `*` verilirse herhangi bir web sitesi
+// kullanıcının 127.0.0.1:8787 sunucusuna istek atıp yt-dlp çalıştırtabilir.
+const SITE_ORIGIN = process.env.AIDO_SITE_ORIGIN || 'https://adnanpyw.github.io';
+const ALLOWED_ORIGINS = new Set([
+  SITE_ORIGIN,
+  'http://127.0.0.1:' + PORT,
+  'http://localhost:' + PORT
+]);
+const originAllowed = origin => !!origin && ALLOWED_ORIGINS.has(origin);
+
 const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', '*');
-  res.setHeader('Access-Control-Allow-Private-Network', 'true');
-  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  const u = new URL(req.url, 'http://localhost');
+  const origin = req.headers.origin;
   const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
+
+  if (originAllowed(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  if (req.method === 'OPTIONS') {
+    if (!originAllowed(origin)) return json(403, { error: 'kaynak izinli değil' });
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    res.writeHead(204);
+    return res.end();
+  }
+  const u = new URL(req.url, 'http://localhost');
 
   try {
     if (u.pathname === '/health') return json(200, { ok: true, app: 'aido-server', ytdlp: !!YTDLP });
@@ -130,10 +149,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Statik site dosyaları (bir üst klasör)
-    let fp = decodeURIComponent(u.pathname);
+    // Ham yolu kullan: `new URL()` `..` segmentlerini kendisi normalize ediyor.
+    let fp = decodeURIComponent((req.url || '/').split('?')[0]);
     if (fp === '/') fp = '/index.html';
+    // Yalnızca SITE_DIR içindeki dosyalar: `..` ile kaçış ve `server/` klasörü reddedilir.
+    const rel = path.relative(SITE_DIR, path.join(SITE_DIR, fp));
+    const inside = rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
     const filePath = path.join(SITE_DIR, fp);
-    if (filePath.startsWith(SITE_DIR) && !fp.startsWith('/server/') && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+    if (inside && !rel.startsWith('server' + path.sep) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream' });
       return fs.createReadStream(filePath).pipe(res);
     }
