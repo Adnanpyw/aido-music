@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="red">
+<html lang="tr" data-theme="light">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
-<meta name="theme-color" content="#e11d2e" id="themeColorMeta" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#ffffff" id="themeColorMeta" />
 <title>AİDO — Müzik</title>
 <meta name="description" content="AİDO: reklamsız müzik oynatıcı. Ara, dinle, MP3/MP4 indir, çevrimdışı çal." />
 <link rel="manifest" href="manifest.webmanifest" />
@@ -13,83 +13,77 @@
 </head>
 <body>
 
-<div class="build-overlay" id="buildOverlay" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
-  <div class="build-card">
-    <span class="build-logo" id="buildLogo" aria-hidden="true"></span>
-    <h1 id="buildTitle">AİDO geliştiriliyor</h1>
-    <p class="build-sub">Uygulama şu anda yapım aşamasında. Yakında yayınlanacak site burada açılacak.</p>
-    <span class="build-badge">Yapım aşamasında</span>
+<!-- ÜST ÇUBUK -->
+<header class="appbar">
+  <div class="appbar-row">
+    <div class="appbar-title">
+      <h1 id="appTitle">AİDO</h1>
+      <span class="appbar-sub" id="appSub" hidden></span>
+    </div>
+    <div class="appbar-actions">
+      <button class="iconbtn" id="btnSearchOpen" type="button" title="Ara" aria-label="Ara">🔍</button>
+      <button class="iconbtn" id="btnNewList" type="button" title="Yeni liste" aria-label="Yeni liste">✎</button>
+      <button class="iconbtn" id="btnMenu" type="button" title="Ayarlar" aria-label="Ayarlar">⋮</button>
+      <button class="avatar" id="btnAccount" type="button" title="Hesap" aria-label="Hesap">?</button>
+    </div>
   </div>
-</div>
 
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-logo" id="brandLogo" aria-hidden="true"></span>
-    <span class="brand-name">AİDO</span>
-  </div>
-  <div class="top-actions">
-    <button class="iconbtn" id="btnInstall" type="button" title="Uygulama olarak kur" hidden>⤓</button>
-    <button class="iconbtn" id="btnTheme" type="button" title="Tema değiştir" aria-label="Tema değiştir">
-      <span class="theme-dot" id="themeDot"></span>
-    </button>
-    <button class="avatar" id="btnAccount" type="button" title="Hesap" aria-label="Hesap">?</button>
-  </div>
+  <!-- ARAMA ALANI (bağımsız çalışır) -->
+  <form class="searchrow" id="searchForm" autocomplete="off" hidden>
+    <input id="globalSearch" type="search" placeholder="Şarkı, sanatçı ara…" enterkeyhint="search" />
+    <button class="iconbtn" id="searchClear" type="button" title="Temizle" aria-label="Temizle" hidden>✕</button>
+    <button class="iconbtn" type="submit" title="Ara" aria-label="Ara">➔</button>
+  </form>
+
+  <!-- SEKMELER: Ara · MÜZİKLERİM · LİSTELERİM -->
+  <nav class="tabbar" role="tablist">
+    <button class="tabbtn" data-tab="search" role="tab" type="button">Ara</button>
+    <button class="tabbtn active" data-tab="music" role="tab" type="button">MÜZİKLERİM</button>
+    <button class="tabbtn" data-tab="lists" role="tab" type="button">LİSTELERİM</button>
+  </nav>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button class="tab active" data-tab="discover" role="tab">Keşfet</button>
-  <button class="tab" data-tab="offline" role="tab">Çevrimdışı <span class="pill" id="offlineCount">0</span></button>
-</nav>
-
+<!-- İÇERİK -->
 <main id="main">
-  <!-- KEŞFET -->
-  <section class="panel active" id="tab-discover" role="tabpanel">
-    <form class="searchbar" id="searchForm" autocomplete="off">
-      <span class="search-ico" aria-hidden="true">⌕</span>
-      <input id="searchInput" type="search" placeholder="Şarkı, sanatçı ara…" enterkeyhint="search" />
-      <button class="searchbtn" id="searchBtn" type="submit">Ara</button>
-    </form>
-    <div class="chips" id="chips">
-      <button class="chip" type="button">Tarkan</button>
-      <button class="chip" type="button">Sezen Aksu</button>
-      <button class="chip" type="button">Sagopa Kajmer</button>
-      <button class="chip" type="button">Era7</button>
-      <button class="chip" type="button">Duman</button>
-      <button class="chip" type="button">Lofi</button>
-    </div>
-    <div class="status" id="searchStatus"></div>
-    <div class="list" id="searchResults"></div>
-    <div class="hint" id="searchHint">
-      <h3>AİDO'ya hoş geldin</h3>
-      <p>Yukarıdan şarkı ara, <b>▶</b> ile dinle, <b>MP3</b> ya da <b>MP4</b> ile indir. İndirdiklerin çevrimdışı sekmesinde durur ve uygulamayı kapatsan da orada kalır.</p>
-    </div>
-  </section>
+  <!-- MÜZİKLERİM / LİSTELERİM -->
+  <div class="list" id="list"></div>
+  <div class="status" id="listStatus"></div>
 
-  <!-- ÇEVRİMDIŞI -->
-  <section class="panel" id="tab-offline" role="tabpanel">
-    <form class="searchbar small" id="offlineForm" autocomplete="off">
-      <span class="search-ico" aria-hidden="true">⌕</span>
-      <input id="offlineInput" type="search" placeholder="İndirilenlerde ara…" enterkeyhint="search" />
-      <button class="iconbtn ghost" id="offlineClear" type="button" title="Aramayı temizle">✕</button>
-    </form>
-    <div class="row-between">
-      <div class="status" id="offlineStatus">0 şarkı</div>
-      <div class="mini-actions">
-        <button class="chip" id="btnAddFile" type="button">+ Dosya ekle</button>
-        <button class="chip" id="btnSort" type="button">Sırala: özel</button>
+  <!-- ARAMA (ayrı ekran) -->
+  <section class="searchview" id="searchView" hidden>
+    <div class="status" id="searchStatus"></div>
+    <div class="search-results" id="searchResults"></div>
+    <div class="hint" id="searchHint">
+      <div class="hint-mark" aria-hidden="true">♪</div>
+      <h2>Ne dinlemek istersin?</h2>
+      <p>Şarkı ya da sanatçı yaz. Sonuçtaki <b>♫ İndir</b> ile cihazına ekle, <b>▶ Aç</b> ile hemen dinle.</p>
+      <div class="chips" id="chips">
+        <button class="chip" type="button">Ezhel</button>
+        <button class="chip" type="button">Hadise</button>
+        <button class="chip" type="button">Ferdi Tayfur</button>
+        <button class="chip" type="button">Sezen Aksu</button>
+        <button class="chip" type="button">Era7capone</button>
+        <button class="chip" type="button">Duman</button>
       </div>
     </div>
-    <div class="list sortable" id="offlineList"></div>
-    <div class="hint" id="offlineEmpty">
-      <h3>Henüz indirme yok</h3>
-      <p>Keşfet'te bir şarkının <b>MP3</b> veya <b>MP4</b> düğmesine bas; dosya buraya iner. Cihazındaki MP3/MP4 dosyalarını da <b>+ Dosya ekle</b> ile ekleyebilirsin.</p>
-    </div>
-    <p class="tiny" id="storageInfo"></p>
   </section>
+
+  <!-- MÜZİKLERİM boş durumu -->
+  <div class="hint" id="listHint" hidden>
+    <div class="hint-mark" aria-hidden="true">♫</div>
+    <h2>Henüz şarkı yok</h2>
+    <p><b>Ara</b> sekmesinden indir ya da telefonundaki MP3/MP4 dosyalarını ekle.
+      Eklediklerin burada kalır, uygulamayı kapatsan da silinmez.</p>
+    <div class="hint-actions">
+      <button class="primary" id="btnGoSearch" type="button">Şarkı ara</button>
+      <button class="ghost" id="btnAddFile" type="button">Dosya ekle</button>
+    </div>
+    <p class="hint-note" id="persistNote" hidden>Bu tarayıcı depolamayı kalıcı yapamadı; dosyalar yine de saklanır ama yer açılırsa silinebilir.</p>
+  </div>
 </main>
 
-<!-- ALT OYNATICI: her zaman görünür -->
-<div class="miniplayer" id="miniplayer">
+<!-- ALT OYNATICI -->
+<div class="nowbar" id="nowbar">
   <div class="mp-progress"><div class="mp-bar" id="mpBar"></div></div>
   <div class="mp-row">
     <div class="mp-art" id="mpArt"><span class="note">♪</span></div>
@@ -97,12 +91,33 @@
       <div class="mp-title" id="mpTitle">Bir şarkı seç</div>
       <div class="mp-sub" id="mpSub">AİDO</div>
     </div>
+    <button class="iconbtn" id="btnFav" type="button" title="Favori" aria-label="Favori">♡</button>
+    <button class="iconbtn" id="btnPrev" type="button" title="Önceki" aria-label="Önceki">⏮</button>
     <button class="iconbtn play" id="btnPlay" type="button" title="Oynat / Duraklat" aria-label="Oynat">▶</button>
+    <button class="iconbtn" id="btnNext" type="button" title="Sonraki" aria-label="Sonraki">⏭</button>
+    <button class="iconbtn" id="btnShuffle" type="button" title="Karıştır" aria-label="Karıştır">🔀</button>
+    <button class="iconbtn" id="btnRepeat" type="button" title="Tekrar" aria-label="Tekrar">🔁</button>
   </div>
   <div class="mp-seek">
     <span class="t" id="tCur">0:00</span>
     <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Konum" />
     <span class="t" id="tDur">0:00</span>
+  </div>
+</div>
+
+<!-- MENÜ / AYARLAR -->
+<div class="sheet" id="menuSheet" hidden>
+  <div class="sheet-card">
+    <button class="sheet-close" type="button" aria-label="Kapat" data-close>✕</button>
+    <div id="menuSheetBody"></div>
+  </div>
+</div>
+
+<!-- ŞARKI MENÜSÜ -->
+<div class="sheet" id="songSheet" hidden>
+  <div class="sheet-card">
+    <button class="sheet-close" type="button" aria-label="Kapat" data-close>✕</button>
+    <div id="songSheetBody"></div>
   </div>
 </div>
 
@@ -114,21 +129,34 @@
   </div>
 </div>
 
-<div class="toast" id="toast" role="status"></div>
-<input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.mp4,.m4a,.webm,.ogg" multiple hidden />
-    <!-- video oynatma katmanı (MP4'ler burada açılır) -->
-    <div class="video-layer" id="videoLayer" hidden>
-      <div class="video-box">
-        <video id="video" playsinline controls preload="metadata"></video>
-        <button class="video-close" id="videoClose" type="button" aria-label="Kapat">✕</button>
-      </div>
-    </div>
+<!-- EKOLAYZER -->
+<div class="sheet" id="eqSheet" hidden>
+  <div class="sheet-card">
+    <button class="sheet-close" type="button" aria-label="Kapat" data-close>✕</button>
+    <div id="eqBody"></div>
+  </div>
+</div>
 
-    <audio id="audio" preload="metadata"></audio>
+<!-- VİDEO KATMANI -->
+<div class="video-layer" id="videoLayer" hidden>
+  <div class="video-box">
+    <video id="video" playsinline controls preload="metadata"></video>
+    <button class="video-close" id="videoClose" type="button" aria-label="Kapat">✕</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.mp4,.m4a,.webm,.ogg,.wav,.flac" multiple hidden />
+<audio id="audio" preload="metadata"></audio>
 
 <script src="icon.js"></script>
 <script src="auth.js"></script>
 <script src="library.js"></script>
-<script src="app.js"></script>
+<script src="js/core.js"></script>
+<script src="js/lists.js"></script>
+<script src="js/audio-fx.js"></script>
+<script src="js/player.js"></script>
+<script src="js/views.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

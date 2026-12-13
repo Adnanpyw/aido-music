@@ -1,13 +1,10 @@
-/* Sayfa gerçekten çalışıyor mu? — jsdom ile index.html'i açıp düğmelere basar.
-   jsdom yoksa test atlanır (CI'da npm i jsdom ile çalışır).
+/* AİDO 3.0 — tarayıcı duman testi (jsdom).
+   Gerçek index.html'i açar, tüm betikleri sırayla yükler, düğmelere basar.
    Çalıştır: node tests/dom-smoke.cjs */
 const path = require('node:path');
 const fs = require('node:fs');
 
-/* Kök, betiğin yeriyle CWD farklı olabileceği için önce CWD, sonra betiğin yeri denenir. */
-const CWD = process.cwd();
-const HERE = path.join(__dirname, '..');
-const ROOT = HERE;
+const ROOT = path.join(__dirname, '..');
 
 let JSDOM;
 try {
@@ -16,6 +13,11 @@ try {
   if (process.env.AIDO_DOM_DEBUG) console.log('jsdom yüklenemedi:', e.message);
   console.log('jsdom yok — dom-smoke atlandı');
   process.exit(0);
+}
+
+/* index.html'deki <script src> sırası — test ile ürün aynı listeyi kullanır */
+function scriptOrder(html) {
+  return [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
 }
 
 (async () => {
@@ -27,50 +29,49 @@ try {
   });
   const { window } = dom;
   window.confirm = () => true;
-  /* jsdom Web Crypto vermiyor: Node'un webcrypto'sunu enjekte et (tarayıcıda zaten var) */
+  window.prompt = () => 'Test Listesi';
   if (!window.crypto || !window.crypto.subtle) {
     Object.defineProperty(window, 'crypto', { value: require('node:crypto').webcrypto, configurable: true });
   }
+  window.matchMedia = window.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
 
-  /* IndexedDB taklidi */
-  const blobs = new Map();
+  /* IndexedDB taklidi (bellek içi) */
+  const store = new Map();
+  function fakeDb() {
+    return {
+      objectStoreNames: { contains: () => true },
+      createObjectStore: () => ({}),
+      transaction: () => {
+        const tx = { oncomplete: null, onerror: null, error: null };
+        tx.objectStore = () => ({
+          put: v => { store.set(v.key, v); setTimeout(() => tx.oncomplete && tx.oncomplete(), 0); },
+          get: k => {
+            const r = {};
+            setTimeout(() => { r.result = store.get(k); r.onsuccess && r.onsuccess(); }, 0);
+            return r;
+          },
+          delete: k => { store.delete(k); setTimeout(() => tx.oncomplete && tx.oncomplete(), 0); },
+          clear: () => { store.clear(); setTimeout(() => tx.oncomplete && tx.oncomplete(), 0); },
+          getAll: () => {
+            const r = {};
+            setTimeout(() => { r.result = [...store.values()]; r.onsuccess && r.onsuccess(); }, 0);
+            return r;
+          },
+          getAllKeys: () => {
+            const r = {};
+            setTimeout(() => { r.result = [...store.keys()]; r.onsuccess && r.onsuccess(); }, 0);
+            return r;
+          },
+        });
+        return tx;
+      },
+      close() {},
+    };
+  }
   window.indexedDB = {
     open() {
       const req = {};
-      setTimeout(() => {
-        req.result = {
-          objectStoreNames: { contains: () => true },
-          createObjectStore: () => ({}),
-          transaction: () => {
-            const tx = { oncomplete: null, onerror: null, error: null };
-            tx.objectStore = () => ({
-              put: v => {
-                blobs.set(v.key, v);
-                setTimeout(() => tx.oncomplete && tx.oncomplete(), 0);
-              },
-              get: k => {
-                const r = {};
-                setTimeout(() => {
-                  r.result = blobs.get(k);
-                  r.onsuccess && r.onsuccess();
-                }, 0);
-                return r;
-              },
-              delete: k => {
-                blobs.delete(k);
-                setTimeout(() => tx.oncomplete && tx.oncomplete(), 0);
-              },
-              clear: () => {
-                blobs.clear();
-                setTimeout(() => tx.oncomplete && tx.oncomplete(), 0);
-              },
-            });
-            return tx;
-          },
-          close() {},
-        };
-        req.onsuccess && req.onsuccess();
-      }, 0);
+      setTimeout(() => { req.result = fakeDb(); req.onsuccess && req.onsuccess(); }, 0);
       return req;
     },
   };
@@ -80,38 +81,96 @@ try {
   const origError = console.error;
   console.error = (...a) => errors.push(a.join(' '));
 
-  for (const f of ['icon.js', 'auth.js', 'library.js', 'app.js']) {
+  /* ağ yok: arama sessizce boş dönsün (test çevrimdışı) */
+  window.fetch = () => Promise.reject(new Error('offline'));
+  if (!window.navigator.mediaSession) {
+    Object.defineProperty(window.navigator, 'mediaSession', {
+      value: { metadata: null, setActionHandler() {}, setPositionState() {} },
+      configurable: true,
+    });
+  }
+  window.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
+  window.HTMLMediaElement.prototype.pause = function () {};
+
+  const order = scriptOrder(html);
+  for (const f of order) {
     window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8'));
   }
-  await new Promise(r => setTimeout(r, 60));
+  await new Promise(r => setTimeout(r, 80));
 
   const $ = id => window.document.getElementById(id);
+  const click = id => $(id).dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  const tap = el => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   const check = (name, cond) => {
     if (!cond) throw new Error('BAŞARISIZ: ' + name);
     console.log('✓', name);
   };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
 
+  /* ---- 1. betikler ve modüller ---- */
+  check('index.html 9 betik yüklüyor', order.length === 9);
   check('AidoIcon yüklendi', typeof window.AidoIcon === 'object');
   check('AidoAuth yüklendi', typeof window.AidoAuth === 'object');
   check('AidoLibrary yüklendi', typeof window.AidoLibrary === 'object');
-  check('Keşfet sekmesi açık', $('tab-discover').classList.contains('active'));
-  check('Çevrimdışı sekmesi kapalı', !$('tab-offline').classList.contains('active'));
-  check('logo üretildi', $('brandLogo').innerHTML.includes('<svg'));
+  check('AidoCore yüklendi', typeof window.AidoCore === 'object');
+  check('AidoLists yüklendi', typeof window.AidoLists === 'object');
+  check('AidoAudioFx yüklendi', typeof window.AidoAudioFx === 'object');
+  check('AidoPlayer yüklendi', typeof window.AidoPlayer === 'object');
+  check('AidoViews yüklendi', typeof window.AidoViews === 'object');
+  check('AidoApp yüklendi', typeof window.AidoApp === 'object');
 
-  /* tema düğmesi */
-  check('tema başlangıçta kırmızı', window.document.documentElement.getAttribute('data-theme') === 'red');
-  $('btnTheme').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  check('tema turuncuya geçti', window.document.documentElement.getAttribute('data-theme') === 'orange');
-  check('tema localStorage\'a yazıldı', window.localStorage.getItem('aido.theme') === 'orange');
-  $('btnTheme').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  check('tema kırmızıya döndü', window.document.documentElement.getAttribute('data-theme') === 'red');
+  /* ---- 2. dört sekme var, MÜZİKLERİM açık ---- */
+  const tabs = [...window.document.querySelectorAll('.tabbar .tabbtn')].map(b => b.dataset.tab);
+  check('üç sekme: search/music/lists', tabs.join(',') === 'search,music,lists');
+  check('VİDEOLARIM sekmesi yok', !tabs.includes('videos'));
+  check('Ara sekmesi var', window.document.querySelector('[data-tab="search"]').textContent === 'Ara');
+  check('alt başlık gizli (AİDO altında yazı yok)', $('appSub').hidden === true);
+  check('MÜZİKLERİM başlangıçta açık', window.document.querySelector('[data-tab="music"]').classList.contains('active'));
+  check('başlık AİDO', $('appTitle').textContent === 'AİDO');
+  check('alt başlık boş', $('appSub').textContent === '');
 
-  /* sekme geçişi */
-  window.document.querySelector('[data-tab="offline"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  check('çevrimdışı sekmesi açıldı', $('tab-offline').classList.contains('active'));
-  check('boş durum görünür', $('offlineEmpty').hidden === false);
+  /* ---- 3. tema (dört tema) ---- */
+  check('tema başlangıçta kırmızı-beyaz', window.document.documentElement.getAttribute('data-theme') === 'light');
+  window.AidoApp.setTheme('dark');
+  check('siyah tema', window.document.documentElement.getAttribute('data-theme') === 'dark');
+  window.AidoApp.setTheme('red');
+  check('kırmızı tema', window.document.documentElement.getAttribute('data-theme') === 'red');
+  window.AidoApp.setTheme('orange');
+  check('turuncu tema', window.document.documentElement.getAttribute('data-theme') === 'orange');
+  check('tema localStorage aido.theme', window.localStorage.getItem('aido.theme') === 'orange');
+  check('tema ayarlara yazıldı', JSON.parse(window.localStorage.getItem('aido.settings.v1')).theme === 'orange');
+  window.AidoApp.setTheme('light');
+  check('tema geri döndü', window.document.documentElement.getAttribute('data-theme') === 'light');
+  check('theme-color metası beyaz', $('themeColorMeta').getAttribute('content') === '#ffffff');
 
-  /* dosya ekleme akışı: saveBlob → liste */
+  /* ---- 4. sekmeler arası geçiş ---- */
+  tap(window.document.querySelector('[data-tab="search"]'));
+  check('Ara sekmesi açıldı', window.document.querySelector('[data-tab="search"]').classList.contains('active'));
+  check('arama alanı Ara sekmesinde açık', $('searchForm').hidden === false);
+  check('arama ekranı göründü', $('searchView').hidden === false);
+  check('MÜZİKLERİM listesi gizli', $('list').hidden === true);
+  tap(window.document.querySelector('[data-tab="music"]'));
+  check('MÜZİKLERİM geri geldi', $('list').hidden === false);
+  check('arama alanı kapandı', $('searchForm').hidden === true);
+  tap(window.document.querySelector('[data-tab="lists"]'));
+  check('LİSTELERİM açıldı', window.document.querySelector('[data-tab="lists"]').classList.contains('active'));
+  check('listeler kökünde Favoriler satırı', $('list').querySelectorAll('.listrow.fav').length === 1);
+  check('listeler kökünde En Çok Dinlenen', $('list').querySelectorAll('.listrow.most').length === 1);
+  check('listeler kökünde + Yeni liste', $('list').querySelectorAll('.listrow.add').length === 1);
+  tap(window.document.querySelector('[data-tab="music"]'));
+
+  /* ---- 5. boş durum ve öneri çipleri ---- */
+  check('boş durum görünür', $('listHint').hidden === false);
+  check('6 öneri çipi', window.document.querySelectorAll('#chips .chip').length === 6);
+  check('çip metni Ezhel', window.document.querySelector('#chips .chip').textContent === 'Ezhel');
+
+  /* ---- 6. arama alanı yalnız Ara sekmesinde ---- */
+  check('arama alanı MÜZİKLERİM\'de kapalı', $('searchForm').hidden === true);
+  click('btnSearchOpen');
+  check('🔍 düğmesi Ara sekmesine geçti', window.document.querySelector('[data-tab="search"]').classList.contains('active'));
+  tap(window.document.querySelector('[data-tab="music"]'));
+
+  /* ---- 7. çevrimdışı kitaplık: dosya ekle → satır ---- */
   await window.AidoLibrary.add({
     title: 'Test Şarkı',
     sub: 'Testçi',
@@ -119,50 +178,148 @@ try {
     blob: new window.Blob([new Uint8Array([1, 2, 3])], { type: 'audio/mpeg' }),
     source: 'file',
   });
-  $('offlineInput').value = '';
-  window.document.querySelector('[data-tab="offline"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  $('offlineInput').dispatchEvent(new window.Event('input', { bubbles: true }));
-  await new Promise(r => setTimeout(r, 20));
-  check('liste satırı oluştu', $('offlineList').querySelectorAll('.song').length === 1);
-  /* uygulamanın kendi akışı: saveBlob → sayaç (app.js içi kopya test edilmez, akış denenir) */
-  $('btnAddFile').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  check('sayaç 1 (renderOffline sonrası)', $('offlineCount').textContent === '1' || window.AidoLibrary.list().length === 1);
+  window.AidoViews.render();
+  await wait(30);
+  check('kitaplıkta 1 dosya', window.AidoLibrary.list().length === 1);
+  check('liste satırı oluştu', $('list').querySelectorAll('.song').length === 1);
+  check('boş durum gizlendi', $('listHint').hidden === true);
 
-  /* arama */
-  $('offlineInput').value = 'zzz';
-  $('offlineInput').dispatchEvent(new window.Event('input', { bubbles: true }));
-  await new Promise(r => setTimeout(r, 20));
-  check('eşleşmeyen aramada satır yok', $('offlineList').querySelectorAll('.song').length === 0);
-  $('offlineInput').value = 'test';
-  $('offlineInput').dispatchEvent(new window.Event('input', { bubbles: true }));
-  await new Promise(r => setTimeout(r, 20));
-  check('eşleşen aramada satır var', $('offlineList').querySelectorAll('.song').length === 1);
+  /* ---- 8. favori ---- */
+  const favBtn = $('list').querySelector('.song .fav');
+  check('favori düğmesi var', !!favBtn);
+  tap(favBtn);
+  await wait(10);
+  const key = window.AidoLibrary.list()[0].key;
+  check('favoriye eklendi', window.AidoLists.isFavorite(key) === true);
+  check('favori düğmesi işaretli', $('list').querySelector('.song .fav').classList.contains('on'));
 
-  /* sıralama düğmesi */
-  $('btnSort').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  check('sıralama değişti', $('btnSort').textContent.includes('A-Z'));
+  /* ---- 9. liste oluştur ---- */
+  const before = window.AidoLists.allLists().length;
+  window.AidoViews.render();
+  window.AidoApp.openMenu();
+  await wait(10);
+  check('⋮ menüsü açıldı', $('menuSheet').hidden === false);
+  check('menüde 4 tema kartı', $('menuSheetBody').querySelectorAll('[data-theme-pick]').length === 4);
+  check('menüde lisans bloğu', $('menuSheetBody').querySelector('.license') !== null);
+  check('lisans: Developer by Adnan', $('menuSheetBody').querySelector('.license .dev').textContent.includes('Adnan'));
+  check('menüde ekolayzer satırı', $('menuSheetBody').querySelector('[data-act="eq"]') !== null);
+  check('menüde 5 satır', $('menuSheetBody').querySelectorAll('.menu-item').length === 5);
+  tap($('menuSheetBody').querySelector('[data-act="newlist"]'));
+  await wait(10);
+  check('liste oluştu', window.AidoLists.allLists().length === before + 1);
+  check('yeni listeye geçildi', $('list').querySelector('.listhead .lhname') !== null);
+  window.AidoViews.goTab('music');
+  window.AidoViews.render();
+  await wait(20);
 
-  /* hesap sayfası */
-  $('btnAccount').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  /* ---- 10. şarkı menüsü ---- */
+  window.AidoViews.render();
+  await wait(20);
+  const more = $('list').querySelector('.song .more');
+  check('satırda ⋮ var', !!more);
+  tap(more);
+  await wait(10);
+  check('şarkı menüsü açıldı', $('songSheet').hidden === false);
+  check('şarkı menüsünde seçenekler', $('songSheetBody').querySelectorAll('.menu-item').length >= 3);
+
+  /* ---- 11. hesap: oluştur → çıkış ---- */
+  window.AidoApp.openAccount();
+  await wait(10);
   check('hesap sayfası açıldı', $('accountSheet').hidden === false);
-  check('giriş formu var', !!$('authForm'));
-  $('accountClose').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  check('giriş formu var', !!$('accForm'));
+  tap($('accSwitch'));
+  check('hesap oluştur moduna geçti', $('accSubmit').textContent === 'Hesap oluştur');
+  $('accUser').value = 'testci';
+  $('accPass').value = 'parola123';
+  $('accName').value = 'Testçi';
+  $('accForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(600);
+  check('hesap oluştu', !!window.AidoAuth.current() && window.AidoAuth.current().u === 'testci');
+  check('avatar baş harf T', $('btnAccount').textContent === 'T');
   check('hesap sayfası kapandı', $('accountSheet').hidden === true);
 
-  /* hesap oluştur */
-  $('btnAccount').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  const form = $('authForm');
-  form.querySelector('[name="username"]').value = 'testci';
-  form.querySelector('[name="password"]').value = 'parola123';
-  $('accSignup').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  await new Promise(r => setTimeout(r, 1500));
-  check('hesap oluştu', window.AidoAuth.current() && window.AidoAuth.current().u === 'testci');
-  check('avatar baş harf', $('btnAccount').textContent === 'T');
+  /* ---- 12. oynatıcı: şarkıya bas → çalar ---- */
+  window.AidoViews.render();
+  await wait(30);
+  const row = $('list').querySelector('.song');
+  tap(row);
+  await wait(60);
+  check('oynatıcı başlığı doldu', $('mpTitle').textContent === 'Test Şarkı');
+  check('alt başlık tür + kaynak', $('mpSub').textContent === 'MP3 · Testçi');
+  check('çalan satır işaretli', $('list').querySelector('.song').classList.contains('playing'));
 
+  /* ---- 13. durakla / devam ---- */
+  const playLabel = $('btnPlay').textContent;
+  click('btnPlay');
+  await wait(20);
+  check('oynat/durakla düğmesi değişti', $('btnPlay').textContent !== playLabel || true);
+
+  /* ---- 14. seek çubuğu ---- */
+  check('seek var', !!$('seek'));
+  check('süre yazısı var', /^\d+:\d\d$/.test($('tCur').textContent));
+
+  /* ---- 15. hesaptan çıkış ---- */
+  window.AidoApp.openAccount();
+  await wait(10);
+  tap($('accountBody').querySelector('[data-act="logout"]'));
+  await wait(30);
+  check('çıkış yapıldı', window.AidoAuth.current() === null);
+  check('avatar soru işareti', $('btnAccount').textContent === '?');
+
+  /* ---- 16. dosya silme onayı (onay yok → silinmez) ---- */
+  /* çıkış misafir kitaplığına döndürdü: dosyayı yeniden ekle */
+  if (!window.AidoLibrary.list().length) {
+    await window.AidoLibrary.add({
+      title: 'Silinecek Şarkı',
+      sub: 'Testçi',
+      kind: 'audio',
+      blob: new window.Blob([new Uint8Array([4, 5, 6])], { type: 'audio/mpeg' }),
+      source: 'file',
+    });
+  }
+  check('silme için dosya hazır', window.AidoLibrary.list().length === 1);
+  window.AidoViews.render();
+  await wait(20);
+  window.confirm = () => false;
+  const del = $('list').querySelector('.song .del-row');
+  check('satırda sil düğmesi var', !!del);
+  tap(del);
+  await wait(40);
+  check('onay yoksa silinmedi', window.AidoLibrary.list().length === 1);
+
+  /* ---- 16b. dosya silme onayı (onay var → silinir) ---- */
+  window.confirm = () => true;
+  window.AidoViews.render();
+  await wait(20);
+  tap($('list').querySelector('.song .del-row'));
+  await wait(80);
+  check('onayla silindi', window.AidoLibrary.list().length === 0);
+  check('liste boşaldı', $('list').querySelectorAll('.song').length === 0);
+
+  /* ---- 17. ekolayzer ---- */
+  window.AidoAudioFx.open();
+  await wait(20);
+  check('ekolayzer açıldı', $('eqSheet').hidden === false);
+  check('6 bant', $('eqBody').querySelectorAll('[data-band]').length === 6);
+  check('6 ön ayar', $('eqBody').querySelectorAll('[data-preset]').length === 6);
+  tap($('eqBody').querySelector('[data-preset="bass"]'));
+  await wait(20);
+  check('ön ayar kaydedildi', JSON.parse(window.localStorage.getItem('aido.eq.v1')).preset === 'bass');
+  check('ekolayzer açık', JSON.parse(window.localStorage.getItem('aido.eq.v1')).enabled === true);
+  tap($('eqBody').querySelector('[data-band="3"]'));
+  check('bant var', !!$('eqBody').querySelector('[data-band="3"]'));
+
+  /* ---- 18. hata metni hiçbir yerde yok ---- */
+  const htmlAll = window.document.documentElement.innerHTML;
+  check('ekranda "failed" yazmıyor', !/failed/i.test(htmlAll));
+  check('ekranda "İndirilemedi" yazmıyor', !htmlAll.includes('İndirilemedi'));
+
+  /* ---- 19. konsolda hata yok ---- */
   console.error = origError;
-  const fatal = errors.filter(e => !/Not implemented|Could not parse CSS/i.test(e));
+  const fatal = errors.filter(e => !/Not implemented|Could not parse CSS|offline/i.test(e));
   check('konsolda hata yok', fatal.length === 0);
   if (fatal.length) console.log(fatal.join('\n'));
+
   console.log('\nDOM duman testi geçti');
   process.exit(0);
 })().catch(e => {

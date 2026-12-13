@@ -429,20 +429,41 @@ describe('site — kabuk dosyaları', () => {
     assert.deepEqual([...new Set(dup)], []);
   });
 
+  /* AİDO 3.0: betikler js/ altında modüllere bölündü; sıra index.html'de tanımlı. */
+  const SCRIPTS = ['icon.js', 'auth.js', 'library.js',
+    'js/core.js', 'js/lists.js', 'js/audio-fx.js', 'js/player.js', 'js/views.js', 'js/app.js'];
+
   test('index.html her script dosyasını yüklüyor', () => {
-    for (const f of ['icon.js', 'auth.js', 'library.js', 'app.js']) {
+    for (const f of SCRIPTS) {
       assert.ok(html.includes('src="' + f + '"'), f + ' eksik');
     }
   });
 
-  test('app.js\'in aradığı tüm id\'ler HTML\'de var', () => {
-    /* hesap sayfası id'leri app.js içinde dinamik üretiliyor, HTML'de olmaları beklenmez */
-    const DYNAMIC = ['accLogout', 'authForm', 'authErr', 'accSignup'];
-    const wanted = [...read('app.js').matchAll(/\$\('([a-zA-Z0-9_-]+)'\)/g)]
-      .map(m => m[1])
-      .filter(id => !DYNAMIC.includes(id));
+  test('script sırası bağımlılıklara uygun', () => {
+    const order = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
+    assert.deepEqual(order, SCRIPTS, 'index.html betik sırası beklenenden farklı');
+  });
+
+  test('tüm js modülleri depoda var', () => {
+    const missing = SCRIPTS.filter(f => !fs.existsSync(path.join(ROOT, f)));
+    assert.deepEqual(missing, []);
+  });
+
+  test('her modülün aradığı id HTML\'de var (dinamik olanlar hariç)', () => {
+    /* hesap/menü sayfalarının içeriği çalışma anında üretiliyor: bu id'ler HTML'de olmaz */
+    const DYNAMIC = ['accUser', 'accPass', 'accName', 'accSubmit', 'accSwitch',
+      'accForm', 'accLogout', 'authForm', 'authErr', 'accSignup', 'menuStorage',
+      'eqOn', 'eqPresets', 'eqBands', 'eqBass', 'eqBassVal', 'eqHint',
+      'btnOpenAccount'];
     const present = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
-    const missing = [...new Set(wanted)].filter(id => !present.has(id));
+    const missing = [];
+    for (const f of SCRIPTS) {
+      const wanted = [...read(f).matchAll(/\$\('([a-zA-Z0-9_-]+)'\)/g)].map(m => m[1]);
+      for (const id of new Set(wanted)) {
+        if (DYNAMIC.includes(id)) continue;
+        if (!present.has(id)) missing.push(f + ':' + id);
+      }
+    }
     assert.deepEqual(missing, [], 'eksik id: ' + missing.join(', '));
   });
 
