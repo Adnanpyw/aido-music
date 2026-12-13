@@ -201,6 +201,24 @@ app.whenReady().then(async () => {
   await shot(win, '09-ekolayzer');
   await js(`document.querySelectorAll('.sheet').forEach(s => s.hidden = true)`);
 
+  /* 10b. AIDO Asistan (sag alt robot) */
+  await js(`window.AidoApp.setTheme('light')`);
+  await new Promise(r => setTimeout(r, 200));
+  await js(`document.getElementById('btnAssistant').click()`);
+  await new Promise(r => setTimeout(r, 300));
+  results.push(['asistan-panel', await js(`!document.getElementById('assistantPanel').hidden`)]);
+  results.push(['asistan-beyin', await js(`window.AidoAssistant.KB_COUNT`)]);
+  results.push(['asistan-kurucu', await js(`window.AidoAssistant.answer('Bu uygulamanın kurucusu kim?')`)]);
+  results.push(['asistan-hesap', await js(`window.AidoAssistant.answer('12 çarpı 7 kaç?')`)]);
+  await js(`(() => { const i=document.getElementById('assistantInput'); i.value='Uygulamayı telefona nasıl kurarım?'; document.getElementById('assistantForm').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})); })()`);
+  await new Promise(r => setTimeout(r, 700));
+  await shot(win, '12-asistan');
+  await js(`window.AidoAssistant.close(); window.AidoApp.openInstall()`);
+  await new Promise(r => setTimeout(r, 350));
+  results.push(['kurulum-sayfası', await js(`!document.getElementById('installSheet').hidden`)]);
+  await shot(win, '13-kurulum');
+  await js(`document.querySelectorAll('.sheet').forEach(s => s.hidden = true)`);
+
   /* 11. LİSTELERİM */
   await js(`window.AidoViews.goTab('lists')`);
   await new Promise(r => setTimeout(r, 300));

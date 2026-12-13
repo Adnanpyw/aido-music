@@ -23,6 +23,7 @@
     <div class="appbar-actions">
       <button class="iconbtn" id="btnSearchOpen" type="button" title="Ara" aria-label="Ara">🔍</button>
       <button class="iconbtn" id="btnNewList" type="button" title="Yeni liste" aria-label="Yeni liste">✎</button>
+      <button class="iconbtn" id="btnInstall" type="button" title="Uygulamayı indir / kur" aria-label="Uygulamayı indir">⤓</button>
       <button class="iconbtn" id="btnMenu" type="button" title="Ayarlar" aria-label="Ayarlar">⋮</button>
       <button class="avatar" id="btnAccount" type="button" title="Hesap" aria-label="Hesap">?</button>
     </div>
@@ -137,6 +138,14 @@
   </div>
 </div>
 
+<!-- UYGULAMAYI INDIR / KUR -->
+<div class="sheet" id="installSheet" hidden>
+  <div class="sheet-card">
+    <button class="sheet-close" type="button" aria-label="Kapat" data-close>✕</button>
+    <div id="installBody"></div>
+  </div>
+</div>
+
 <!-- VİDEO KATMANI -->
 <div class="video-layer" id="videoLayer" hidden>
   <div class="video-box">
@@ -144,6 +153,35 @@
     <button class="video-close" id="videoClose" type="button" aria-label="Kapat">✕</button>
   </div>
 </div>
+
+<!-- AIDO ASISTAN: sag alt mini robot -->
+<button class="assistant-fab" id="btnAssistant" type="button" title="AİDO Asistan" aria-label="AİDO Asistanı aç"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="4" fill="currentColor" opacity=".22"/><rect x="4" y="7" width="16" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="7" x2="12" y2="4" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="3.4" r="1.3" fill="currentColor"/><circle cx="9" cy="12.2" r="1.5" fill="currentColor"/><circle cx="15" cy="12.2" r="1.5" fill="currentColor"/><path d="M9 16.2h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="assistant-dot"></span></button>
+<section class="assistant-panel" id="assistantPanel" hidden aria-label="AİDO Asistan">
+  <div class="assistant-head">
+    <div class="assistant-avatar"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="4" fill="currentColor" opacity=".22"/><rect x="4" y="7" width="16" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="7" x2="12" y2="4" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="3.4" r="1.3" fill="currentColor"/><circle cx="9" cy="12.2" r="1.5" fill="currentColor"/><circle cx="15" cy="12.2" r="1.5" fill="currentColor"/><path d="M9 16.2h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+    <div class="assistant-titles"><b>AİDO Asistan</b><span>Adnan'ın mini yardımcısı · kurucusu Adnan</span></div>
+    <button class="iconbtn" id="assistantClose" type="button" aria-label="Asistanı kapat">✕</button>
+  </div>
+  <div class="assistant-msgs" id="assistantMsgs"></div>
+  <div class="assistant-chips">
+    <button type="button" data-q="Şarkı nasıl indirilir?">Şarkı indirme</button>
+    <button type="button" data-q="Uygulamayı telefona nasıl kurarım?">Uygulamayı kur</button>
+    <button type="button" data-q="Ekolayzer nerede?">Ekolayzer</button>
+    <button type="button" data-q="Kurucusu kim?">Kurucusu kim?</button>
+    <button type="button" data-q="Saat kaç?">Saat kaç?</button>
+    <button type="button" data-q="12 çarpı 7 kaç?">12×7 kaç?</button>
+  </div>
+  <div class="assistant-actions">
+    <button type="button" data-act="search">Ara</button>
+    <button type="button" data-act="file">Dosya ekle</button>
+    <button type="button" data-act="eq">Ekolayzer</button>
+    <button type="button" data-act="install">⤓ Uygulamayı indir</button>
+  </div>
+  <form class="assistant-form" id="assistantForm">
+    <input id="assistantInput" type="text" placeholder="Asistana sor…" autocomplete="off" aria-label="Asistana soru yaz" />
+    <button type="submit" aria-label="Gönder">➔</button>
+  </form>
+</section>
 
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.mp4,.m4a,.webm,.ogg,.wav,.flac" multiple hidden />
@@ -157,6 +195,7 @@
 <script src="js/audio-fx.js"></script>
 <script src="js/player.js"></script>
 <script src="js/views.js"></script>
+<script src="js/assistant.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

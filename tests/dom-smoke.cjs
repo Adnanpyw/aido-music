@@ -108,7 +108,7 @@ function scriptOrder(html) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   /* ---- 1. betikler ve modüller ---- */
-  check('index.html 9 betik yüklüyor', order.length === 9);
+  check('index.html 10 betik yüklüyor', order.length === 10);
   check('AidoIcon yüklendi', typeof window.AidoIcon === 'object');
   check('AidoAuth yüklendi', typeof window.AidoAuth === 'object');
   check('AidoLibrary yüklendi', typeof window.AidoLibrary === 'object');
@@ -117,6 +117,7 @@ function scriptOrder(html) {
   check('AidoAudioFx yüklendi', typeof window.AidoAudioFx === 'object');
   check('AidoPlayer yüklendi', typeof window.AidoPlayer === 'object');
   check('AidoViews yüklendi', typeof window.AidoViews === 'object');
+  check('AidoAssistant yüklendi', typeof window.AidoAssistant === 'object');
   check('AidoApp yüklendi', typeof window.AidoApp === 'object');
 
   /* ---- 2. dört sekme var, MÜZİKLERİM açık ---- */
@@ -203,7 +204,8 @@ function scriptOrder(html) {
   check('menüde lisans bloğu', $('menuSheetBody').querySelector('.license') !== null);
   check('lisans: Developer by Adnan', $('menuSheetBody').querySelector('.license .dev').textContent.includes('Adnan'));
   check('menüde ekolayzer satırı', $('menuSheetBody').querySelector('[data-act="eq"]') !== null);
-  check('menüde 5 satır', $('menuSheetBody').querySelectorAll('.menu-item').length === 5);
+  check('menüde 6 satır', $('menuSheetBody').querySelectorAll('.menu-item').length === 6);
+  check('menüde kurulum satırı', $('menuSheetBody').querySelector('[data-act="install"]') !== null);
   tap($('menuSheetBody').querySelector('[data-act="newlist"]'));
   await wait(10);
   check('liste oluştu', window.AidoLists.allLists().length === before + 1);
@@ -308,6 +310,28 @@ function scriptOrder(html) {
   check('ekolayzer açık', JSON.parse(window.localStorage.getItem('aido.eq.v1')).enabled === true);
   tap($('eqBody').querySelector('[data-band="3"]'));
   check('bant var', !!$('eqBody').querySelector('[data-band="3"]'));
+
+  /* ---- 17b. AİDO Asistan (mini robot) ---- */
+  check('robot düğmesi var', !!$('btnAssistant'));
+  check('asistan beyninde 120+ soru', window.AidoAssistant.KB_COUNT >= 120);
+  check('kurucu sorusu Adnan der', window.AidoAssistant.answer('Bu uygulamanın kurucusu kim?').includes('Adnan'));
+  check('geliştirici sorusu Adnan der', window.AidoAssistant.answer('Bunu kim geliştirdi?').includes('Adnan'));
+  check('hesap makinesi çalışır', window.AidoAssistant.answer('12 çarpı 7 kaç?').includes('84'));
+  check('saat cevabı verir', /\d\d:\d\d|Şu an/.test(window.AidoAssistant.answer('Saat kaç?')));
+  check('tema cevabı aktif temayı söyler', window.AidoAssistant.answer('Hangi temadayım?').length > 10);
+  check('kurulum cevabı adım verir', window.AidoAssistant.answer('Uygulamayı telefona nasıl kurarım?').length > 20);
+  check('bilinmeyen soruda sakin cevap', window.AidoAssistant.answer('xqzw asdfg').length > 10);
+  window.AidoAssistant.open();
+  await wait(20);
+  check('asistan paneli açıldı', $('assistantPanel').hidden === false);
+  $('assistantInput').value = 'Ekolayzer nerede?';
+  $('assistantForm').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(400);
+  check('asistan cevap yazdı', $('assistantMsgs').textContent.includes('Ekolayzer'));
+  check('sohbet hatırlandı (localStorage)', (window.localStorage.getItem('aido.assistant.v1') || '').includes('Ekolayzer'));
+  window.AidoAssistant.close();
+  check('kurulum sayfası açıldı', (window.AidoApp.openInstall(), $('installSheet').hidden === false));
+  $('installSheet').hidden = true;
 
   /* ---- 18. hata metni hiçbir yerde yok ---- */
   const htmlAll = window.document.documentElement.innerHTML;

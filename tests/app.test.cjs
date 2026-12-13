@@ -431,7 +431,7 @@ describe('site — kabuk dosyaları', () => {
 
   /* AİDO 3.0: betikler js/ altında modüllere bölündü; sıra index.html'de tanımlı. */
   const SCRIPTS = ['icon.js', 'auth.js', 'library.js',
-    'js/core.js', 'js/lists.js', 'js/audio-fx.js', 'js/player.js', 'js/views.js', 'js/app.js'];
+    'js/core.js', 'js/lists.js', 'js/audio-fx.js', 'js/player.js', 'js/views.js', 'js/assistant.js', 'js/app.js'];
 
   test('index.html her script dosyasını yüklüyor', () => {
     for (const f of SCRIPTS) {
@@ -454,7 +454,7 @@ describe('site — kabuk dosyaları', () => {
     const DYNAMIC = ['accUser', 'accPass', 'accName', 'accSubmit', 'accSwitch',
       'accForm', 'accLogout', 'authForm', 'authErr', 'accSignup', 'menuStorage',
       'eqOn', 'eqPresets', 'eqBands', 'eqBass', 'eqBassVal', 'eqHint',
-      'btnOpenAccount'];
+      'btnOpenAccount', 'installNow'];
     const present = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
     const missing = [];
     for (const f of SCRIPTS) {

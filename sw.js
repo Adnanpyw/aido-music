@@ -1,6 +1,6 @@
 /* AİDO service worker — kabuk dosyaları önbelleğe alır (çevrimdışı açılış).
    İndirilen medya IndexedDB'de durur; burada ağ önbelleği kullanılmaz. */
-const CACHE = 'aido-shell-v14';
+const CACHE = 'aido-shell-v15';
 const SHELL = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const SHELL = [
   './js/audio-fx.js',
   './js/player.js',
   './js/views.js',
+  './js/assistant.js',
   './js/app.js',
   './manifest.webmanifest',
   './icon.svg',

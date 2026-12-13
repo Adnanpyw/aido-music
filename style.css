@@ -793,6 +793,38 @@ main {
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+
+/* ================= AIDO ASISTAN (sag alt robot) ================= */
+.assistant-fab{position:fixed;right:16px;bottom:calc(var(--nowbar-h) + 14px + var(--safe-b));z-index:70;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent);transition:transform .15s,background .2s}
+.assistant-fab:hover{background:var(--accent-2);transform:scale(1.06)}
+.assistant-fab.on{transform:scale(.96)}
+.assistant-dot{position:absolute;top:5px;right:6px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid var(--bg)}
+.assistant-panel{position:fixed;right:16px;bottom:calc(var(--nowbar-h) + 82px + var(--safe-b));z-index:80;width:min(92vw,384px);max-height:min(72dvh,580px);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.assistant-head{display:flex;align-items:center;gap:10px;padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+.assistant-avatar{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
+.assistant-avatar svg{width:24px;height:24px}
+.assistant-titles{flex:1;min-width:0;display:flex;flex-direction:column}
+.assistant-titles b{font-size:15px}
+.assistant-titles span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.assistant-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.amsg{max-width:86%;padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.45;white-space:normal;word-wrap:break-word}
+.amsg.bot{align-self:flex-start;background:var(--surface);border-bottom-left-radius:6px}
+.amsg.user{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:6px}
+.amsg.typing{color:var(--muted);font-style:italic;padding:6px 12px}
+.assistant-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0}
+.assistant-chips button{border:1px solid var(--line-strong);background:var(--accent-soft);color:var(--text);border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+.assistant-chips button:hover{border-color:var(--accent);color:var(--accent)}
+.assistant-actions{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0}
+.assistant-actions button{border:0;background:var(--surface-2);color:var(--text);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:600;cursor:pointer}
+.assistant-actions button:hover{background:var(--accent);color:var(--on-accent)}
+.assistant-actions button:last-child{background:var(--accent);color:var(--on-accent)}
+.assistant-form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);margin-top:10px}
+.assistant-form input{flex:1;min-width:0;border:1px solid var(--line-strong);background:var(--surface);color:var(--text);border-radius:999px;padding:10px 14px;font-size:14px;outline:none}
+.assistant-form input:focus{border-color:var(--accent)}
+.assistant-form button{width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);cursor:pointer;font-size:16px}
+.install-steps{text-align:left;margin:10px 0 4px;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.6}
+.install-steps b{color:var(--text)}
+
 /* ================= MASAÜSTÜ ================= */
 @media (min-width: 900px) {
   body { padding-bottom: 0; }
@@ -808,6 +840,8 @@ main {
   }
   main { padding-bottom: 150px; }
   .toast { bottom: 140px; }
+  .assistant-fab { bottom: 148px; }
+  .assistant-panel { bottom: 216px; }
   .appbar-row { padding: 14px 12px 10px 22px; }
   .appbar-title h1 { font-size: 25px; }
   .tabbar { padding: 0 14px; }

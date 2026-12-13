@@ -113,3 +113,22 @@ Telefonda: siteyi aç → “Ana ekrana ekle” (PWA, çevrimdışı açılır).
 
 `ekranlar/` klasörü: boş ekran, arama, indirme, MÜZİKLERİM, çalma, ayarlar,
 4 tema, ekolayzer, listelerim, telefon, masaüstü.
+
+
+---
+
+# AİDO 3.2 — Mini AI Asistan + Uygulamayı İndir
+
+| İstek | Yapıldı |
+|---|---|
+| Tobi gibi mini AI, sağ altta küçük yuvarlak, robot logosu | `#btnAssistant` FAB (56px) + robot SVG; renk `var(--accent)` ile **aktif temaya uyumlu** (kırmızı/siyah/turuncu dahil) |
+| Uygulama içi sorular hafızasında olsun | `js/assistant.js` — 144 girişlik çevrimdışı bilgi bankası, sohbet ve kullanıcı adı cihazda saklanır (`aido.assistant.v1`) |
+| Günlük soruları cevaplasın, 100+ soru | 144 giriş + canlı cevaplar: saat/tarih/gün, hesap makinesi (12×7=84), yüzde, yaş/burç hesabı, genel kültür, telefon ipuçları |
+| Kurucusunun Adnan olduğunu söylesin | “Kurucusu kim / kim geliştirdi / developer / creator” soruları → **Adnan** (panel başlığında da yazar) |
+| Uygulamayı indirme butonu (masaüstü/Android) | Üst çubuk ⤓ + Ayarlar → Uygulama satırı + asistandaki **Uygulamayı indir** düğmesi. `beforeinstallprompt` hazırsa tek dokunuşla kurar; iOS/Android/masaüstüne özel adım adım yönerge sayfası (`#installSheet`) |
+
+## Ölçülen sonuçlar
+
+- `npm test` → **79/79**
+- `node tests/dom-smoke.cjs` → tümü (144 soru, kurucu=Adnan, hesap makinesi, panel açılıp cevap yazar, sohbet hatırlanır, kurulum sayfası açılır)
+- `npx electron tools/e2e.cjs` → `asistan-beyin → 144`, kurucu cevabı doğru, **konsol hatası: 0**; ekran görüntüleri `ekranlar/aido-e2e-12-asistan.png`, `13-kurulum.png`

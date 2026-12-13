@@ -145,7 +145,7 @@
       'auth.err.secure': 'Bu tarayıcı güvenli parola saklamayı desteklemiyor.',
       'auth.err.storage': 'Depolama yazılamıyor (gizli sekme olabilir).',
     };
-    return map[code] || ('İşlem başarısız: ' + code);
+    return map[code] || 'Bir şeyler ters gitti, bir kez daha dene.';
   }
 
   /* ---------------- ⋮ menü / ayarlar ---------------- */
@@ -201,6 +201,10 @@
       '<button class="menu-item" data-act="storage"><span>Depolama</span><span class="menu-state" id="menuStorage">…</span></button>' +
       '</div></div>' +
 
+      '<div class="sheet-group"><p class="sheet-label">Uygulama</p><div class="menu-list">' +
+      '<button class="menu-item" data-act="install"><span>Uygulamayı indir / kur</span><span class="menu-state">' + (isStandalone() ? 'kuruldu' : '⤓') + '</span></button>' +
+      '</div></div>' +
+
       '<div class="sheet-group"><p class="sheet-label">Lisans</p>' + licenseHtml() + '</div>';
     sheet.hidden = false;
 
@@ -221,6 +225,7 @@
       if (act === 'addfile') { const fi = $('fileInput'); if (fi) fi.click(); }
       if (act === 'newlist') createListPrompt();
       if (act === 'account') openAccount();
+      if (act === 'install') { installApp(); }
       if (act === 'eq') { if (window.AidoAudioFx) window.AidoAudioFx.open(); }
       if (act === 'storage') {
         window.AidoLibrary.usage().then(u => {
@@ -240,6 +245,46 @@
       state.activeList = l.id;
       window.AidoViews.render();
     }
+  }
+
+  /* ---------------- uygulamayı indir / kur (PWA) ---------------- */
+  let deferredInstall = null;
+  function isStandalone() {
+    try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; } catch { return false; }
+  }
+  function platformKind() {
+    const ua = navigator.userAgent || '';
+    if (/Android/i.test(ua)) return 'android';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    return 'desktop';
+  }
+  function installStepsHtml() {
+    const k = platformKind();
+    if (isStandalone()) return '<p class="sheet-sub">AİDO zaten uygulama olarak kurulu; bu simgeden açıyorsun.</p>';
+    if (k === 'android') return '<ol class="install-steps"><li>Sağ üstteki <b>⋮</b> menüsünden <b>“Uygulamayı yükle”</b> ya da <b>“Ana ekrana ekle”</b>yi seç.</li><li><b>Yükle</b> de; AİDO ana ekranında uygulama simgesi olur.</li><li>Sonra simgeden aç, tarayıcı çubuğu olmadan kullan.</li></ol>' +
+      (deferredInstall ? '<button class="primary" type="button" id="installNow" style="width:100%">⤓ Hemen yükle</button>' : '<p class="sheet-sub">Bir kez siteyi yükledikten sonra kurulum düğmesi burada da çıkar.</p>');
+    if (k === 'ios') return '<ol class="install-steps"><li>Safari’de alttaki <b>Paylaş</b> simgesine dokun.</li><li><b>Ana Ekrana Ekle</b>yi seç.</li><li><b>Ekle</b> de; AİDO uygulama simgesi olarak belirir.</li></ol>';
+    return '<ol class="install-steps"><li>Adres çubuğundaki <b>yükle ⤓</b> simgesine dokun ya da ⋮ menüsünden <b>“Uygulamayı yükle”</b> de.</li><li>AİDO masaüstünde kendi penceresinde açılır.</li></ol>' +
+      (deferredInstall ? '<button class="primary" type="button" id="installNow" style="width:100%">⤓ Hemen yükle</button>' : '');
+  }
+  function openInstall() {
+    const sheet = $('installSheet'); const body = $('installBody'); if (!sheet || !body) return;
+    body.innerHTML = '<h3>Uygulamayı indir</h3><p class="sheet-sub">AİDO’yu telefona ya da masaüstüne uygulama gibi kur.</p>' + installStepsHtml();
+    sheet.hidden = false;
+    const b = $('installNow'); if (b) b.addEventListener('click', () => installApp());
+  }
+  async function installApp() {
+    if (isStandalone()) { toast('AİDO zaten kurulu'); return; }
+    if (deferredInstall) {
+      try {
+        deferredInstall.prompt();
+        const c = await deferredInstall.userChoice;
+        if (c && c.outcome === 'accepted') toast('AİDO kuruluyor…');
+        deferredInstall = null;
+        return;
+      } catch { /* yönerge sayfasına düş */ }
+    }
+    openInstall();
   }
 
   /* ---------------- bağlama ---------------- */
@@ -271,12 +316,11 @@
     window.AidoViews.bindViews();
     window.AidoPlayer.bindPlayer();
 
-    /* PWA kurulum */
-    let deferred = null;
-    window.addEventListener('beforeinstallprompt', e => {
-      e.preventDefault();
-      deferred = e;
-    });
+    /* PWA kurulum: düğme her zaman görünür; hazırsa tek dokunuşla kurulur */
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+    window.addEventListener('appinstalled', () => { deferredInstall = null; toast('AİDO kuruldu'); });
+    const instBtn = $('btnInstall');
+    if (instBtn) instBtn.addEventListener('click', installApp);
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
@@ -308,7 +352,7 @@
     }
   }
 
-  window.AidoApp = { boot, applyTheme, setTheme, currentTheme, openAccount, openMenu, updateAvatar };
+  window.AidoApp = { boot, applyTheme, setTheme, currentTheme, openAccount, openMenu, updateAvatar, installApp, openInstall, isStandalone };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
