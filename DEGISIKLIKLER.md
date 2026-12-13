@@ -134,3 +134,5 @@ Telefonda: siteyi aç → “Ana ekrana ekle” (PWA, çevrimdışı açılır).
 - `npx electron tools/e2e.cjs` → `asistan-beyin → 144`, kurucu cevabı doğru, **konsol hatası: 0**; ekran görüntüleri `ekranlar/aido-e2e-12-asistan.png`, `13-kurulum.png`
 
 - Güncelleme: Asistan panelindeki Ara/Dosya ekle/Ekolayzer/Uygulamayı indir düğmeleri ve örnek soru çipleri kaldırıldı; bilgi bankasına **204 yeni soru-cevap** eklendi (toplam **348** giriş). Panelde artık yalnızca sohbet ve soru kutusu var.
+
+- Logo düzeltildi: eski nota glifi (kopuk kafalar, yamuk kiriş) kaldırıldı; düzgün ikili nota (♫) geometrisi `icon.js`, `icon.svg` ve PNG üreticisinde (tools/make-icons.cjs) aynı ölçülerle yeniden çizildi. Tüm PNG ikonlar (192/512, maskable, turuncu varyant, apple-touch) yeniden üretildi. Başlığa logo eklendi (`#brandLogo`) ve tema değişimi favicon + başlık logosunu güncelliyor; lisans bölümündeki işaret de aynı logo.

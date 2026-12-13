@@ -21,10 +21,11 @@
 <stop offset="0" stop-color="${t.primary}"/><stop offset="1" stop-color="${t.deep}"/></linearGradient></defs>
 ${bg}
 <g transform="translate(${off} ${off}) scale(${sc})" fill="#fff">
-  <ellipse cx="${u(0.415)}" cy="${u(0.665)}" rx="${u(0.082)}" ry="${u(0.070)}"/>
-  <ellipse cx="${u(0.635)}" cy="${u(0.585)}" rx="${u(0.068)}" ry="${u(0.058)}"/>
-  <path d="M${u(0.565)} ${u(0.63)}V${u(0.30)}l${u(0.185)} ${u(0.05)}v${u(0.06)}l-${u(0.125)} -${u(0.033)}V${u(0.62)}Z"/>
-  <rect x="${u(0.415)}" y="${u(0.30)}" width="${u(0.21)}" height="${u(0.10)}"/>
+  <polygon points="${u(0.37)},${u(0.27)} ${u(0.77)},${u(0.17)} ${u(0.77)},${u(0.285)} ${u(0.37)},${u(0.385)}"/>
+  <rect x="${u(0.37)}" y="${u(0.27)}" width="${u(0.047)}" height="${u(0.45)}"/>
+  <rect x="${u(0.723)}" y="${u(0.17)}" width="${u(0.047)}" height="${u(0.46)}"/>
+  <ellipse cx="${u(0.342)}" cy="${u(0.715)}" rx="${u(0.108)}" ry="${u(0.078)}" transform="rotate(-18 ${u(0.342)} ${u(0.715)})"/>
+  <ellipse cx="${u(0.695)}" cy="${u(0.625)}" rx="${u(0.1)}" ry="${u(0.072)}" transform="rotate(-18 ${u(0.695)} ${u(0.625)})"/>
 </g></svg>`;
   }
 

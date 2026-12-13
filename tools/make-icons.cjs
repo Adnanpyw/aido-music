@@ -47,17 +47,22 @@ function roundedCard(x, y, size, r) {
 
 function noteAt(x, y, size) {
   const u = v => v * size;
-  const ell = (cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-  if (ell(u(0.415), u(0.665), u(0.082), u(0.07))) return true;
-  if (ell(u(0.635), u(0.585), u(0.068), u(0.058))) return true;
-  if (x >= u(0.565) && x <= u(0.625) && y >= u(0.3) && y <= u(0.63)) return true;
-  const fx = (x - u(0.565)) / (u(0.75) - u(0.565));
+  const ellRot = (cx, cy, rx, ry) => {
+    const a = 18 * Math.PI / 180, dx = x - cx, dy = y - cy;
+    const xr = dx * Math.cos(a) - dy * Math.sin(a);
+    const yr = dx * Math.sin(a) + dy * Math.cos(a);
+    return (xr / rx) ** 2 + (yr / ry) ** 2 <= 1;
+  };
+  if (ellRot(u(0.342), u(0.715), u(0.108), u(0.078))) return true;
+  if (ellRot(u(0.695), u(0.625), u(0.1), u(0.072))) return true;
+  if (x >= u(0.37) && x <= u(0.417) && y >= u(0.27) && y <= u(0.72)) return true;
+  if (x >= u(0.723) && x <= u(0.77) && y >= u(0.17) && y <= u(0.63)) return true;
+  const fx = (x - u(0.37)) / (u(0.77) - u(0.37));
   if (fx >= 0 && fx <= 1) {
-    const top = u(0.3) + fx * (u(0.35) - u(0.3));
-    const bot = u(0.41) + fx * (u(0.46) - u(0.41));
+    const top = u(0.27) + fx * (u(0.17) - u(0.27));
+    const bot = u(0.385) + fx * (u(0.285) - u(0.385));
     if (y >= top && y <= bot) return true;
   }
-  if (x >= u(0.415) && x <= u(0.625) && y >= u(0.3) && y <= u(0.4)) return true;
   return false;
 }
 

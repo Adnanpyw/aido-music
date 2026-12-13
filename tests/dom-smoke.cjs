@@ -139,6 +139,8 @@ function scriptOrder(html) {
   window.AidoApp.setTheme('orange');
   check('turuncu tema', window.document.documentElement.getAttribute('data-theme') === 'orange');
   check('tema localStorage aido.theme', window.localStorage.getItem('aido.theme') === 'orange');
+  check('başlık logosu çizildi', !!$('brandLogo') && $('brandLogo').querySelector('svg') !== null);
+  check('favicon turuncuya döndü', ($('favicon').href || '').includes('f97316'));
   check('tema ayarlara yazıldı', JSON.parse(window.localStorage.getItem('aido.settings.v1')).theme === 'orange');
   window.AidoApp.setTheme('light');
   check('tema geri döndü', window.document.documentElement.getAttribute('data-theme') === 'light');

@@ -22,6 +22,10 @@
     try { localStorage.setItem('aido.theme', t); } catch { /* yok say */ }
     const meta = $('themeColorMeta');
     if (meta) meta.setAttribute('content', THEME_META[t].color);
+    try {
+      if (window.AidoIcon) window.AidoIcon.applyBrand(t === 'orange' ? 'orange' : 'red');
+      if (meta) meta.setAttribute('content', THEME_META[t].color);
+    } catch { /* logo guncellenemese de tema uygulanir */ }
     return t;
   }
 
@@ -164,7 +168,7 @@
 
   function licenseHtml() {
     return '<div class="license">' +
-      '<div class="lmark">A</div>' +
+      '<div class="lmark logo">' + (window.AidoIcon ? window.AidoIcon.markSvg(96, currentTheme() === 'orange' ? 'orange' : 'red') : 'A') + '</div>' +
       '<h4>AİDO · Müzik</h4>' +
       '<p class="dev">Developer by <span>Adnan</span></p>' +
       '<p>Creator by <span>Adnan</span> · © 2026 Adnan Devs</p>' +
