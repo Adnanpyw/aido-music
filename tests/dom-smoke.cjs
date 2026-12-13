@@ -313,7 +313,11 @@ function scriptOrder(html) {
 
   /* ---- 17b. AİDO Asistan (mini robot) ---- */
   check('robot düğmesi var', !!$('btnAssistant'));
-  check('asistan beyninde 120+ soru', window.AidoAssistant.KB_COUNT >= 120);
+  check('asistan beyninde 300+ soru', window.AidoAssistant.KB_COUNT >= 300);
+  check('panelde hizli dugmeler yok', !$('assistantPanel').querySelector('[data-act]') && !$('assistantPanel').querySelector('.assistant-actions'));
+  check('panelde ornek soru kutulari yok', !$('assistantPanel').querySelector('[data-q]') && !$('assistantPanel').querySelector('.assistant-chips'));
+  check('yeni gunluk sorusu cevaplanir', window.AidoAssistant.answer('Fransa başkenti neresi?').includes('Paris'));
+  check('yeni plaka sorusu cevaplanir', window.AidoAssistant.answer('İstanbul plaka kodu kaç?').includes('34'));
   check('kurucu sorusu Adnan der', window.AidoAssistant.answer('Bu uygulamanın kurucusu kim?').includes('Adnan'));
   check('geliştirici sorusu Adnan der', window.AidoAssistant.answer('Bunu kim geliştirdi?').includes('Adnan'));
   check('hesap makinesi çalışır', window.AidoAssistant.answer('12 çarpı 7 kaç?').includes('84'));

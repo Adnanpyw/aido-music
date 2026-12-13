@@ -811,13 +811,6 @@ main {
 .amsg.bot{align-self:flex-start;background:var(--surface);border-bottom-left-radius:6px}
 .amsg.user{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:6px}
 .amsg.typing{color:var(--muted);font-style:italic;padding:6px 12px}
-.assistant-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0}
-.assistant-chips button{border:1px solid var(--line-strong);background:var(--accent-soft);color:var(--text);border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
-.assistant-chips button:hover{border-color:var(--accent);color:var(--accent)}
-.assistant-actions{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0}
-.assistant-actions button{border:0;background:var(--surface-2);color:var(--text);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:600;cursor:pointer}
-.assistant-actions button:hover{background:var(--accent);color:var(--on-accent)}
-.assistant-actions button:last-child{background:var(--accent);color:var(--on-accent)}
 .assistant-form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);margin-top:10px}
 .assistant-form input{flex:1;min-width:0;border:1px solid var(--line-strong);background:var(--surface);color:var(--text);border-radius:999px;padding:10px 14px;font-size:14px;outline:none}
 .assistant-form input:focus{border-color:var(--accent)}
