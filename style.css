@@ -746,6 +746,7 @@ main {
 .license h4 { margin: 0 0 4px; font-size: 16px; }
 .license .dev { margin: 0 0 2px; font-size: 13.5px; color: var(--text); font-weight: 600; }
 .license .dev span { color: var(--accent); }
+.license .contact-line { margin-top: 10px; font-weight: 600; color: var(--text); }
 .license p { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
 
 /* ================= VİDEO ================= */

@@ -205,6 +205,8 @@ function scriptOrder(html) {
   check('menüde 4 tema kartı', $('menuSheetBody').querySelectorAll('[data-theme-pick]').length === 4);
   check('menüde lisans bloğu', $('menuSheetBody').querySelector('.license') !== null);
   check('lisans: Developer by Adnan', $('menuSheetBody').querySelector('.license .dev').textContent.includes('Adnan'));
+  check('lisans altında iletişim yazısı var', $('menuSheetBody').querySelector('.license .contact-line').textContent.includes('bulgueradnan@gmail.com'));
+  check('iletişim düğme/bağlantı değil', !$('menuSheetBody').querySelector('.license .contact-line a, .license .contact-line button'));
   check('menüde ekolayzer satırı', $('menuSheetBody').querySelector('[data-act="eq"]') !== null);
   check('menüde 6 satır', $('menuSheetBody').querySelectorAll('.menu-item').length === 6);
   check('menüde kurulum satırı', $('menuSheetBody').querySelector('[data-act="install"]') !== null);

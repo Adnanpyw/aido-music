@@ -174,6 +174,7 @@
       '<p>Creator by <span>Adnan</span> · © 2026 Adnan Devs</p>' +
       '<p>Bu uygulama kişisel kullanım için geliştirildi. İndirdiğin içeriklerin hakları' +
       ' ait olduğu sanatçı ve yapımcılara aittir.</p>' +
+      '<p class="contact-line">İletişim: bulgueradnan@gmail.com</p>' +
       '</div>';
   }
 
