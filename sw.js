@@ -1,6 +1,6 @@
 /* AİDO service worker — kabuk dosyaları önbelleğe alır (çevrimdışı açılış).
    İndirilen medya IndexedDB'de durur; burada ağ önbelleği kullanılmaz. */
-const CACHE = 'aido-shell-v17';
+const CACHE = 'aido-shell-v18';
 const SHELL = [
   './',
   './index.html',
@@ -17,10 +17,10 @@ const SHELL = [
   './js/app.js',
   './manifest.webmanifest',
   './icon.svg',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-192-maskable.png',
-  './icon-512-maskable.png',
+  './icon-192-v2.png',
+  './icon-512-v2.png',
+  './icon-192-maskable-v2.png',
+  './icon-512-maskable-v2.png',
 ];
 
 self.addEventListener('install', e => {

@@ -123,8 +123,11 @@ const SUFFIX = { red: '', orange: '-orange' };
 for (const theme of Object.keys(GRADS)) {
   const [p, d] = GRADS[theme];
   for (const size of [192, 512]) {
-    fs.writeFileSync(path.join(OUT, `icon-${size}${SUFFIX[theme]}.png`), makePng(size, p, d, false));
-    fs.writeFileSync(path.join(OUT, `icon-${size}${SUFFIX[theme]}-maskable.png`), makePng(size, p, d, true));
+    fs.writeFileSync(path.join(OUT, `icon-${size}${SUFFIX[theme]}-v2.png`), makePng(size, p, d, false));
+    fs.writeFileSync(path.join(OUT, `icon-${size}${SUFFIX[theme]}-maskable-v2.png`), makePng(size, p, d, true));
   }
   console.log(theme, 'ikonları yazıldı');
 }
+fs.copyFileSync(path.join(OUT, 'icon-192-v2.png'), path.join(OUT, 'apple-touch-icon-v2.png'));
+fs.copyFileSync(path.join(OUT, 'icon-192-maskable-v2.png'), path.join(OUT, 'apple-touch-icon-maskable-v2.png'));
+console.log('apple-touch ikonlari kopyalandi');
